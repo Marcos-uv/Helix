@@ -26,7 +26,11 @@ from backend.schemas.chat_schema import ChatRequest
 from backend.services.chat_service import process_chat_logic
 from pydantic import BaseModel
 from backend.api import app_registry_routes
+from backend.api.routes.web_routes import router as web_router
 from backend.models.known_app import KnownApp
+from backend.api.routes import conversation_routes
+from backend.api.routes.system_detail_routes import router as system_detail_router
+from backend.api.routes.system_diagnostic_routes import router as system_diagnostic_router
 
 
 app = FastAPI()
@@ -113,6 +117,10 @@ app.include_router(voice_router)
 app.include_router(dev_environment_router)
 
 app.include_router(app_registry_routes.router)
+app.include_router(web_router)
+app.include_router(conversation_routes.router)
+app.include_router(system_detail_router)
+app.include_router(system_diagnostic_router)
 
 @app.post("/chat")
 async def chat(request: ChatRequest, db: Session = Depends(get_db)):

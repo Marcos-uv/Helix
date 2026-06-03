@@ -1137,10 +1137,12 @@ def execute_command(action: str, target: str):
         return f"Abrindo URL: {url}"
 
     if action == "search":
-        url = f"https://www.google.com/search?q={quote_plus(target)}"
-        webbrowser.open(url)
-
-        return f"Pesquisando por '{target}'..."
+        # Pesquisa genérica não deve abrir navegador.
+        # Esse fluxo agora pertence ao chat_service/web_access/social_web.
+        return (
+            "Pesquisa genérica não é mais executada abrindo o navegador. "
+            "Vou tratar isso pelo fluxo interno de web do Helix."
+        )
 
     if action == "obsidian_note":
         return _create_obsidian_note(target)
