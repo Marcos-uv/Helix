@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <title>Helix Chat</title>
+
+  <link rel="stylesheet" href="./chat.css?v=helix-chat-command-02" />
+
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+</head>
+
+<body>
+  <main class="chat-shell">
+    <aside id="moduleDrawer" class="module-drawer">
+      <div class="drawer-header">
+        <div class="hex-logo logo-image">
+          <img src="./assets/logo-helix.png" alt="Helix Logo" />
+        </div>
+
+        <div>
+          <h2>HELIX</h2>
+          <p>Núcleo de módulos</p>
+        </div>
+
+        <button id="closeModuleDrawer" type="button">×</button>
+      </div>
+
+      <nav class="drawer-nav">
+        <a href="./index.html">
+          <span>01</span>
+          <strong>Command Center</strong>
+          <small>Tela principal</small>
+        </a>
+
+        <a class="active" href="./chat.html">
+          <span>02</span>
+          <strong>Chat</strong>
+          <small>Conversas completas</small>
+        </a>
+
+        <a href="./system/system.html">
+          <span>03</span>
+          <strong>Sistema</strong>
+          <small>Hardware e processos</small>
+        </a>
+
+        <a href="./system/system.html">
+          <span>04</span>
+          <strong>Diagnóstico</strong>
+          <small>Análise operacional</small>
+        </a>
+
+        <a href="#">
+          <span>05</span>
+          <strong>Apps</strong>
+          <small>Scanner e abertura de programas</small>
+        </a>
+
+        <a href="#">
+          <span>06</span>
+          <strong>Memória</strong>
+          <small>PostgreSQL, Obsidian e contexto</small>
+        </a>
+
+        <a href="#">
+          <span>07</span>
+          <strong>Web</strong>
+          <small>Acesso externo e pesquisa</small>
+        </a>
+
+        <a href="#">
+          <span>08</span>
+          <strong>Configurações</strong>
+          <small>Preferências do Helix</small>
+        </a>
+      </nav>
+    </aside>
+
+    <div id="drawerBackdrop" class="drawer-backdrop"></div>
+
+    <section class="chat-app">
+      <aside class="sidebar">
+        <div class="sidebar-brand">
+          <button
+            id="moduleMenuButton"
+            class="hex-logo logo-image brand-menu-trigger"
+            type="button"
+            title="Abrir módulos"
+            aria-label="Abrir menu de módulos"
+          >
+            <img src="./assets/logo-helix.png" alt="Helix Logo" />
+          </button>
+
+          <div>
+            <h1>HELIX</h1>
+            <p>Chat Interface</p>
+          </div>
+        </div>
+
+        <button id="newChatBtn" class="new-chat-btn" type="button">
+          + Nova conversa
+        </button>
+
+        <div class="sidebar-section-title">
+          Conversas
+        </div>
+
+        <div id="conversationList" class="conversation-list">
+          <div class="conversation-empty">
+            Carregando conversas...
+          </div>
+        </div>
+
+        <div class="sidebar-footer">
+          <a href="./index.html">
+            Command Center
+          </a>
+
+          <a href="./system/system.html">
+            Sistema
+          </a>
+        </div>
+      </aside>
+
+      <section class="chat-main">
+        <header class="chat-header">
+          <div class="chat-title-block">
+            <span>HELIX CHAT</span>
+            <h2>Conversa operacional</h2>
+            <p>Comandos, perguntas, memória e execução assistida.</p>
+          </div>
+
+          <div class="chat-header-actions">
+            <div class="model-box">
+              <label for="providerSelect">Provider</label>
+
+              <select id="providerSelect">
+                <option value="auto">Auto</option>
+                <option value="ollama">Ollama</option>
+                <option value="openai">OpenAI</option>
+              </select>
+            </div>
+
+            <div class="model-box">
+              <label for="modelInput">Modelo</label>
+
+              <input
+                id="modelInput"
+                type="text"
+                placeholder="auto"
+                autocomplete="off"
+              />
+            </div>
+          </div>
+        </header>
+
+        <section id="messages" class="messages">
+          <div class="welcome">
+            <div class="welcome-logo">
+              <img src="./assets/logo-helix.png" alt="Helix Logo" />
+            </div>
+
+            <span>HELIX ONLINE</span>
+
+            <h3>Como posso ajudar?</h3>
+
+            <p>
+              Use esta área para conversar com o Helix, testar comandos, pedir análise
+              do projeto ou continuar uma conversa salva.
+            </p>
+          </div>
+        </section>
+
+        <section class="composer-wrapper">
+          <div id="typingIndicator" class="typing hidden">
+            <span></span>
+            <span></span>
+            <span></span>
+            <p>Helix está processando...</p>
+          </div>
+
+          <form id="chatForm" class="composer">
+            <textarea
+              id="messageInput"
+              placeholder="Digite sua mensagem para o Helix..."
+              rows="1"
+              autocomplete="off"
+            ></textarea>
+
+            <button id="sendBtn" type="submit" title="Enviar">
+              ➤
+            </button>
+          </form>
+        </section>
+      </section>
+    </section>
+  </main>
+
+  <script src="./chat.js?v=helix-chat-command-02"></script>
+</body>
+</html>
