@@ -8,10 +8,13 @@ from backend.services.web_access_service import (
     build_web_page_response,
     fetch_web_search_results,
     build_web_search_response,
-    build_search_and_summary_response,
-    build_technical_web_answer,
     build_search_summary_payload,
     build_technical_web_answer_payload,
+    handle_web_access_intent,
+)
+
+from backend.services.web_advisor_service import (
+    build_web_project_advisor_response,
 )
 
 
@@ -31,10 +34,12 @@ class WebSearchRequest(BaseModel):
 
 class WebExplainRequest(BaseModel):
     query: str
-    
+
+
 class WebAskRequest(BaseModel):
     query: str
-    mode: str = "search"
+    mode: str = "auto"
+
 
 @router.get("/health")
 def web_health():
@@ -46,6 +51,8 @@ def web_health():
             "search_web",
             "summarize_best_source",
             "technical_explanation",
+            "project_advisor",
+            "auto_web_intent",
         ],
     }
 
@@ -62,6 +69,8 @@ def read_web_page(payload: WebReadRequest):
         "bytes_read": result.bytes_read,
         "risk": result.risk,
         "reason": result.reason,
+        "headings": result.headings or [],
+        "links": result.links or [],
         "response": build_web_page_response(result),
     }
 
@@ -71,7 +80,7 @@ def search_web(payload: WebSearchRequest):
     results = fetch_web_search_results(payload.query)
 
     return {
-        "ok": True,
+        "ok": bool(results),
         "query": payload.query,
         "count": len(results),
         "results": [
@@ -98,6 +107,7 @@ def explain_from_web(payload: WebExplainRequest):
     results = fetch_web_search_results(payload.query)
     return build_technical_web_answer_payload(payload.query, results)
 
+
 @router.post("/ask")
 def ask_web(payload: WebAskRequest):
     mode = payload.mode.lower().strip()
@@ -108,8 +118,49 @@ def ask_web(payload: WebAskRequest):
             "ok": False,
             "mode": mode,
             "query": query,
-            "response": "Você precisa enviar uma query ou URL para o Helix pesquisar.",
+            "response": "Você precisa enviar uma query, URL ou mensagem para o Helix pesquisar.",
             "reason": "Query vazia.",
+        }
+
+    if mode == "auto":
+        advisor_response = build_web_project_advisor_response(query)
+
+        if advisor_response:
+            return {
+                "ok": True,
+                "mode": "advisor",
+                "query": query,
+                "response": advisor_response,
+            }
+
+        web_response = handle_web_access_intent(query)
+
+        if web_response:
+            return {
+                "ok": True,
+                "mode": "web_access",
+                "query": query,
+                "response": web_response,
+            }
+
+        # fallback: se não detectou intenção natural, faz busca simples
+        results = fetch_web_search_results(query)
+
+        return {
+            "ok": bool(results),
+            "mode": "search",
+            "query": query,
+            "count": len(results),
+            "results": [
+                {
+                    "title": item.title,
+                    "url": item.url,
+                    "domain": item.domain,
+                    "snippet": item.snippet,
+                }
+                for item in results
+            ],
+            "response": build_web_search_response(query, results),
         }
 
     if mode == "read":
@@ -125,6 +176,8 @@ def ask_web(payload: WebAskRequest):
             "bytes_read": result.bytes_read,
             "risk": result.risk,
             "reason": result.reason,
+            "headings": result.headings or [],
+            "links": result.links or [],
             "response": build_web_page_response(result),
         }
 
@@ -132,7 +185,7 @@ def ask_web(payload: WebAskRequest):
         results = fetch_web_search_results(query)
 
         return {
-            "ok": True,
+            "ok": bool(results),
             "mode": mode,
             "query": query,
             "count": len(results),
@@ -160,18 +213,37 @@ def ask_web(payload: WebAskRequest):
         payload_response["mode"] = mode
         return payload_response
 
+    if mode == "advisor":
+        advisor_response = build_web_project_advisor_response(query)
+
+        if not advisor_response:
+            return {
+                "ok": False,
+                "mode": mode,
+                "query": query,
+                "response": "Não detectei uma intenção clara de advisor web/projeto nessa mensagem.",
+                "reason": "Advisor não acionado.",
+            }
+
+        return {
+            "ok": True,
+            "mode": mode,
+            "query": query,
+            "response": advisor_response,
+        }
+
     return {
         "ok": False,
         "mode": mode,
         "query": query,
-        "response": (
-            "Modo web inválido. Use: search, summary, explain ou read."
-        ),
+        "response": "Modo web inválido. Use: auto, search, summary, explain, advisor ou read.",
         "reason": "Modo inválido.",
         "allowed_modes": [
+            "auto",
             "search",
             "summary",
             "explain",
+            "advisor",
             "read",
         ],
     }
