@@ -1,12 +1,12 @@
 # Auditoria de lógica Python
 
-Gerado em: 2026-06-04 14:49:21
+Gerado em: 2026-06-04 15:18:05
 
 ## Resumo rápido
 
-- Arquivos Python: 95
+- Arquivos Python: 103
 - Erros de sintaxe: 0
-- Funções grandes: 53
+- Funções grandes: 51
 - Funções muito grandes: 16
 - Classes grandes: 0
 - Classes muito grandes: 0
@@ -32,9 +32,6 @@ Gerado em: 2026-06-04 14:49:21
 - `backend\services\web_access_service.py` | risco 19 | 1717 linhas
   - Função grande: `fetch_page_text` linha 663 (88 linhas)
   - Função grande: `score_search_result_for_summary` linha 1108 (80 linhas)
-- `backend\core\command_executor.py` | risco 19 | 1236 linhas
-  - Função grande: `open_resolved_app_from_db` linha 859 (81 linhas)
-  - Função grande: `execute_command` linha 1116 (121 linhas)
 - `scripts\audit_project.py` | risco 15 | 682 linhas
   - Função muito grande: `build_report` linha 406 (229 linhas)
   - Função grande: `analyze_python_file` linha 180 (139 linhas)
@@ -88,6 +85,8 @@ Gerado em: 2026-06-04 14:49:21
 - `backend\modules\system\pc_checkup.py` | risco 6 | 207 linhas
   - Função muito grande: `run_automatic_pc_checkup` linha 9 (199 linhas)
   - Função grande: `run_automatic_pc_checkup` linha 9 (199 linhas)
+- `backend\services\app_registry_service.py` | risco 5 | 725 linhas
+  - TODO/FIXME/HACK encontrados: 1
 
 ## Erros de sintaxe
 
