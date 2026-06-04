@@ -1,12 +1,12 @@
 # Auditoria de lógica Python
 
-Gerado em: 2026-06-04 15:18:05
+Gerado em: 2026-06-04 16:05:18
 
 ## Resumo rápido
 
-- Arquivos Python: 103
+- Arquivos Python: 114
 - Erros de sintaxe: 0
-- Funções grandes: 51
+- Funções grandes: 54
 - Funções muito grandes: 16
 - Classes grandes: 0
 - Classes muito grandes: 0
@@ -24,11 +24,6 @@ Gerado em: 2026-06-04 15:18:05
   - Função grande: `build_simple_action_plan` linha 1576 (560 linhas)
   - Função grande: `execute_action_plan` linha 2138 (102 linhas)
   - TODO/FIXME/HACK encontrados: 2
-- `backend\services\project_context_service.py` | risco 25 | 1652 linhas
-  - Função muito grande: `interpret_project_context_intent` linha 1460 (166 linhas)
-  - Função grande: `scan_project_structure` linha 412 (107 linhas)
-  - Função grande: `search_text_in_project` linha 1226 (103 linhas)
-  - Função grande: `interpret_project_context_intent` linha 1460 (166 linhas)
 - `backend\services\web_access_service.py` | risco 19 | 1717 linhas
   - Função grande: `fetch_page_text` linha 663 (88 linhas)
   - Função grande: `score_search_result_for_summary` linha 1108 (80 linhas)
@@ -76,6 +71,9 @@ Gerado em: 2026-06-04 15:18:05
 - `backend\repertoire\helix_repertoire.py` | risco 6 | 327 linhas
   - Função muito grande: `detect_repertoire_mode` linha 148 (152 linhas)
   - Função grande: `detect_repertoire_mode` linha 148 (152 linhas)
+- `backend\modules\project_context\intent_handler.py` | risco 6 | 241 linhas
+  - Função muito grande: `interpret_project_context_intent` linha 30 (186 linhas)
+  - Função grande: `interpret_project_context_intent` linha 30 (186 linhas)
 - `backend\core\local_command_parser.py` | risco 6 | 228 linhas
   - Função muito grande: `parse_local_command` linha 4 (225 linhas)
   - Função grande: `parse_local_command` linha 4 (225 linhas)
