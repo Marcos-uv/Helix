@@ -1,7 +1,5 @@
 """
-Este módulo é o ponto central para acessar todas as funcionalidades relacionadas à análise e monitoramento do sistema. 
-
-Ele importa funções de vários submódulos especializados, como análise de saúde do sistema, informações de hardware, monitoramento de processos e auditoria de armazenamento.
+Fachada de compatibilidade do módulo de sistema.
 
 A lógica real foi movida para backend/modules/system/.
 Este arquivo existe para manter imports antigos funcionando.
@@ -27,6 +25,10 @@ from backend.modules.system.storage_scanner import (
 from backend.modules.system.storage_audit import (
     evaluate_storage_audit,
     scan_full_storage_audit,
+)
+from backend.modules.system.deep_storage_scanner import (
+    scan_full_drive_exhaustive,
+    scan_specific_folder_audit,
 )
 from backend.modules.system.pc_checkup import run_automatic_pc_checkup
 from backend.modules.system.formatters import (
