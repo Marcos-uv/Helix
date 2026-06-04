@@ -1,0 +1,231 @@
+import os
+from pathlib import Path
+
+
+BAD_NAME_KEYWORDS = {
+    "installer",
+    "install",
+    "uninstall",
+    "uninstaller",
+    "uninst",
+    "desinstalar",
+    "desinstalador",
+    "updater",
+    "update",
+    "autoupdate",
+    "setup",
+    "crash",
+    "helper",
+    "service",
+    "broker",
+    "elevation",
+    "notification",
+    "maintenance",
+    "runtime",
+    "exporter",
+    "tracing",
+    "telemetry",
+    "diagnostic",
+    "diagnostics",
+    "repair",
+    "recovery",
+    "redist",
+    "redistributable",
+    "dotnetfx",
+    "dxsetup",
+    "vcredist",
+    "vc_redist",
+    "webview",
+    "pwa",
+    "proxy",
+    "splash",
+    "monitor",
+    "reporter",
+    "errorreporter",
+    "xboxutil",
+    "comregister",
+    "registershell",
+    "protocolhandler",
+    "protocolselector",
+    "stub",
+    "cookie exporter",
+    "cookie_exporter",
+    "administrative tools",
+    "ferramentas administrativas",
+    "windows tools",
+    "ferramentas do windows",
+    "control panel",
+    "painel de controle",
+    "computer management",
+    "event viewer",
+    "disk cleanup",
+    "character map",
+    "iscsicpl",
+    "iscsicpl.exe",
+    "application verifier",
+    "documentation for",
+    "release notes",
+    "unins000",
+}
+
+
+BAD_FOLDER_PARTS = {
+    "windows",
+    "system32",
+    "syswow64",
+    "winsxs",
+    "temp",
+    "tmp",
+    "cache",
+    "runtime",
+    "redist",
+    "redistributable",
+    "installer",
+    "setup",
+    "crashpad",
+    "logs",
+}
+
+
+INTERNAL_EXACT_NAMES = {
+    # PostgreSQL internals
+    "clusterdb",
+    "createdb",
+    "createuser",
+    "dropdb",
+    "dropuser",
+    "ecpg",
+    "initdb",
+    "oid2name",
+    "pg_amcheck",
+    "pg_archivecleanup",
+    "pg_basebackup",
+    "pg_checksums",
+    "pg_combinebackup",
+    "pg_config",
+    "pg_controldata",
+    "pg_createsubscriber",
+    "pg_ctl",
+    "pg_dump",
+    "pg_dumpall",
+    "pg_isready",
+    "pg_receivewal",
+    "pg_recvlogical",
+    "pg_resetwal",
+    "pg_restore",
+    "pg_rewind",
+    "pg_test_fsync",
+    "pg_test_timing",
+    "pg_upgrade",
+    "pg_verifybackup",
+    "pg_walinspect",
+    "pgbench",
+    "postgres",
+    "postmaster",
+    "psql",
+    "reindexdb",
+    "vacuumdb",
+
+    # Steam internals
+    "easteamproxy",
+    "fossilize-replay",
+    "fossilize-replay64",
+    "gameoverlayui",
+    "gameoverlayui64",
+    "gldriverquery",
+    "gldriverquery64",
+    "steamerrorreporter",
+    "steamerrorreporter64",
+    "steamservice",
+    "steamwebhelper",
+    "steamxboxutil",
+    "steamxboxutil64",
+
+
+    "rar",
+    "unrar",
+}
+
+
+SUSPICIOUS_EXE_NAMES = {
+    "launcher.exe",
+    "update.exe",
+    "updater.exe",
+    "helper.exe",
+    "service.exe",
+    "log-uploader.exe",
+    "log_uploader.exe",
+    "compatibilitytool.exe",
+    "amdsoftwarecompatibilitytool.exe",
+}
+
+
+COMMON_START_MENU_ROOTS = [
+    Path(os.environ.get("APPDATA", "")) / "Microsoft" / "Windows" / "Start Menu" / "Programs",
+    Path(os.environ.get("ProgramData", r"C:\ProgramData")) / "Microsoft" / "Windows" / "Start Menu" / "Programs",
+]
+
+
+COMMON_DESKTOP_ROOTS = [
+    Path(os.environ.get("USERPROFILE", "")) / "Desktop",
+    Path(os.environ.get("PUBLIC", r"C:\Users\Public")) / "Desktop",
+]
+
+
+BAD_START_MENU_FOLDER_PARTS = {
+    "administrative tools",
+    "windows tools",
+    "system tools",
+    "accessibility",
+    "maintenance",
+    "startup",
+    "ferramentas administrativas",
+    "ferramentas do windows",
+    "ferramentas do sistema",
+    "acessibilidade",
+    "inicializar",
+}
+
+
+BAD_START_MENU_EXACT_NAMES = {
+    "administrative tools",
+    "ferramentas administrativas",
+    "control panel",
+    "painel de controle",
+    "command prompt",
+    "prompt de comando",
+    "computer management",
+    "gerenciamento do computador",
+    "event viewer",
+    "visualizador de eventos",
+    "disk cleanup",
+    "limpeza de disco",
+    "character map",
+    "mapa de caracteres",
+    "file explorer",
+    "explorador de arquivos",
+    "lixeira",
+    "recycle bin",
+    "magnify",
+    "livecaptions",
+    "dfrgui",
+    "iscsi initiator",
+    "application verifier wow",
+    "application verifier x64",
+    "documentation for desktop apps",
+    "documentation for uwp apps",
+    "developer command prompt for vs",
+    "developer powershell for vs",
+    "git release notes",
+    "desinstalar o lightshot",
+}
+
+
+FALLBACK_SCAN_ROOTS = [
+    Path(os.environ.get("ProgramFiles", r"C:\Program Files")),
+    Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")),
+    Path(os.environ.get("LOCALAPPDATA", "")) / "Programs",
+
+    # Spotify e alguns apps ficam aqui em instalações por usuário.
+    Path(os.environ.get("APPDATA", "")),
+]
