@@ -1,10 +1,10 @@
 # Auditoria de lógica Python
 
-Gerado em: 2026-06-04 14:25:21
+Gerado em: 2026-06-04 14:49:21
 
 ## Resumo rápido
 
-- Arquivos Python: 85
+- Arquivos Python: 95
 - Erros de sintaxe: 0
 - Funções grandes: 53
 - Funções muito grandes: 16
@@ -35,9 +35,6 @@ Gerado em: 2026-06-04 14:25:21
 - `backend\core\command_executor.py` | risco 19 | 1236 linhas
   - Função grande: `open_resolved_app_from_db` linha 859 (81 linhas)
   - Função grande: `execute_command` linha 1116 (121 linhas)
-- `backend\core\obsidian_service.py` | risco 19 | 1048 linhas
-  - Função grande: `suggest_note_destination` linha 652 (111 linhas)
-  - Função grande: `find_possible_duplicate_notes` linha 894 (96 linhas)
 - `scripts\audit_project.py` | risco 15 | 682 linhas
   - Função muito grande: `build_report` linha 406 (229 linhas)
   - Função grande: `analyze_python_file` linha 180 (139 linhas)
@@ -88,6 +85,9 @@ Gerado em: 2026-06-04 14:25:21
 - `backend\modules\system\storage_audit.py` | risco 6 | 212 linhas
   - Função muito grande: `evaluate_storage_audit` linha 9 (157 linhas)
   - Função grande: `evaluate_storage_audit` linha 9 (157 linhas)
+- `backend\modules\system\pc_checkup.py` | risco 6 | 207 linhas
+  - Função muito grande: `run_automatic_pc_checkup` linha 9 (199 linhas)
+  - Função grande: `run_automatic_pc_checkup` linha 9 (199 linhas)
 
 ## Erros de sintaxe
 
