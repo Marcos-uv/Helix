@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+
 TECHNICAL_KEYWORDS = [
     "python",
     "fastapi",
@@ -61,40 +62,68 @@ TECHNICAL_KEYWORDS = [
     "segurança",
 ]
 
-CASUAL_KEYWORDS = [
+
+STREAMING_KEYWORDS = [
     "live",
     "streaming",
-    "jogo",
-    "gameplay",
+    "streamer",
+    "twitch",
+    "youtube",
+    "chat da live",
+    "chat",
+    "público",
+    "publico",
+    "co-host",
+    "cohost",
+    "reagir",
+    "reagindo",
+    "reaction",
     "vídeo",
     "video",
+    "gameplay",
+]
+
+
+CASUAL_KEYWORDS = [
+    "jogo",
     "anime",
     "filme",
     "série",
     "serie",
     "meme",
-    "chat",
     "conversar",
     "ideia",
     "acho",
     "pensei",
     "curioso",
     "engraçado",
+    "engracado",
 ]
+
+
+def is_streaming_domain(user_message: str) -> bool:
+    text = (user_message or "").lower()
+    return any(keyword in text for keyword in STREAMING_KEYWORDS)
+
 
 def is_technical_domain(user_message: str) -> bool:
     text = (user_message or "").lower()
     return any(keyword in text for keyword in TECHNICAL_KEYWORDS)
 
+
 def is_casual_domain(user_message: str) -> bool:
     text = (user_message or "").lower()
     return any(keyword in text for keyword in CASUAL_KEYWORDS)
 
+
 def classify_domain(user_message: str) -> str:
+    if is_streaming_domain(user_message):
+        return "streaming"
+
     if is_technical_domain(user_message):
         return "technical"
-    
+
     if is_casual_domain(user_message):
         return "casual"
-    
+
     return "general"

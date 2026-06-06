@@ -1,6 +1,6 @@
 # Auditoria de lógica Python
 
-Gerado em: 2026-06-06 19:41:27
+Gerado em: 2026-06-06 20:19:12
 
 ## Resumo rápido
 
@@ -10,7 +10,7 @@ Gerado em: 2026-06-06 19:41:27
 - Funções muito grandes: 16
 - Classes grandes: 0
 - Classes muito grandes: 0
-- TODO/FIXME/HACK: 39
+- TODO/FIXME/HACK: 40
 
 ## Top arquivos para revisar
 
@@ -64,9 +64,9 @@ Gerado em: 2026-06-06 19:41:27
 - `backend\core\router_service.py` | risco 6 | 354 linhas
   - Função muito grande: `route_message` linha 1 (354 linhas)
   - Função grande: `route_message` linha 1 (354 linhas)
-- `backend\repertoire\helix_repertoire.py` | risco 6 | 327 linhas
-  - Função muito grande: `detect_repertoire_mode` linha 148 (152 linhas)
-  - Função grande: `detect_repertoire_mode` linha 148 (152 linhas)
+- `backend\repertoire\helix_repertoire.py` | risco 6 | 325 linhas
+  - Função muito grande: `detect_repertoire_mode` linha 146 (152 linhas)
+  - Função grande: `detect_repertoire_mode` linha 146 (152 linhas)
 - `backend\modules\chat\app_registry_intent.py` | risco 6 | 317 linhas
   - Função muito grande: `interpret_app_registry_intent` linha 37 (170 linhas)
   - Função grande: `interpret_app_registry_intent` linha 37 (170 linhas)
