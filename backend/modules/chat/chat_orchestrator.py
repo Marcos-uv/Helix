@@ -20,7 +20,7 @@ from backend.core.tone_router import (
     is_pure_chaotic_provocation,
     build_pure_chaotic_instruction,
 )
-from backend.persona.helix_prompt import HELIX_SYSTEM_PROMPT as SYSTEM_PROMPT
+from backend.modules.persona_engine.prompt_layers import build_persona_layers
 from backend.repertoire.helix_repertoire import (
     build_repertoire_context,
     detect_repertoire_mode,
@@ -327,8 +327,13 @@ async def _build_final_ai_response(
 
     pop_culture_context = build_pop_culture_context(user_message)
 
+    persona_layers = build_persona_layers(
+        user_message=user_message,
+        access_profile="private",
+    )
+
     system_content = (
-        SYSTEM_PROMPT
+        persona_layers
         + "\n\n"
         + build_repertoire_context(mode=repertoire_mode)
         + memory_context

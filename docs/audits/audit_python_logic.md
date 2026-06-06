@@ -1,10 +1,10 @@
 # Auditoria de lógica Python
 
-Gerado em: 2026-06-06 11:25:21
+Gerado em: 2026-06-06 19:41:27
 
 ## Resumo rápido
 
-- Arquivos Python: 148
+- Arquivos Python: 154
 - Erros de sintaxe: 0
 - Funções grandes: 58
 - Funções muito grandes: 16
@@ -24,10 +24,10 @@ Gerado em: 2026-06-06 11:25:21
   - Função grande: `build_simple_action_plan` linha 9 (518 linhas)
   - Função grande: `execute_action_plan` linha 529 (109 linhas)
   - TODO/FIXME/HACK encontrados: 2
-- `backend\modules\chat\chat_orchestrator.py` | risco 13 | 575 linhas
-  - Função muito grande: `process_chat_logic` linha 393 (183 linhas)
-  - Função grande: `_build_final_ai_response` linha 248 (143 linhas)
-  - Função grande: `process_chat_logic` linha 393 (183 linhas)
+- `backend\modules\chat\chat_orchestrator.py` | risco 13 | 580 linhas
+  - Função muito grande: `process_chat_logic` linha 398 (183 linhas)
+  - Função grande: `_build_final_ai_response` linha 248 (148 linhas)
+  - Função grande: `process_chat_logic` linha 398 (183 linhas)
 - `backend\modules\system\deep_storage_scanner.py` | risco 12 | 401 linhas
   - Função muito grande: `scan_full_drive_exhaustive` linha 13 (180 linhas)
   - Função muito grande: `scan_specific_folder_audit` linha 195 (207 linhas)
