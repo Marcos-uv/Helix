@@ -1,12 +1,12 @@
 # Auditoria de lógica Python
 
-Gerado em: 2026-06-04 16:42:56
+Gerado em: 2026-06-06 11:25:21
 
 ## Resumo rápido
 
-- Arquivos Python: 128
+- Arquivos Python: 148
 - Erros de sintaxe: 0
-- Funções grandes: 54
+- Funções grandes: 58
 - Funções muito grandes: 16
 - Classes grandes: 0
 - Classes muito grandes: 0
@@ -14,21 +14,20 @@ Gerado em: 2026-06-04 16:42:56
 
 ## Top arquivos para revisar
 
-- `backend\services\chat_service.py` | risco 54 | 3196 linhas
-  - Função muito grande: `interpret_app_registry_intent` linha 889 (172 linhas)
-  - Função muito grande: `build_simple_action_plan` linha 1576 (560 linhas)
-  - Função muito grande: `process_chat_logic` linha 2242 (955 linhas)
-  - Função grande: `extract_obsidian_search_terms` linha 414 (85 linhas)
-  - Função grande: `build_dev_environment_response` linha 779 (88 linhas)
-  - Função grande: `interpret_app_registry_intent` linha 889 (172 linhas)
-  - Função grande: `build_simple_action_plan` linha 1576 (560 linhas)
-  - Função grande: `execute_action_plan` linha 2138 (102 linhas)
-  - TODO/FIXME/HACK encontrados: 2
 - `scripts\audit_project.py` | risco 15 | 682 linhas
   - Função muito grande: `build_report` linha 406 (229 linhas)
   - Função grande: `analyze_python_file` linha 180 (139 linhas)
   - Função grande: `build_report` linha 406 (229 linhas)
   - TODO/FIXME/HACK encontrados: 21
+- `backend\modules\chat\action_plan.py` | risco 13 | 637 linhas
+  - Função muito grande: `build_simple_action_plan` linha 9 (518 linhas)
+  - Função grande: `build_simple_action_plan` linha 9 (518 linhas)
+  - Função grande: `execute_action_plan` linha 529 (109 linhas)
+  - TODO/FIXME/HACK encontrados: 2
+- `backend\modules\chat\chat_orchestrator.py` | risco 13 | 575 linhas
+  - Função muito grande: `process_chat_logic` linha 393 (183 linhas)
+  - Função grande: `_build_final_ai_response` linha 248 (143 linhas)
+  - Função grande: `process_chat_logic` linha 393 (183 linhas)
 - `backend\modules\system\deep_storage_scanner.py` | risco 12 | 401 linhas
   - Função muito grande: `scan_full_drive_exhaustive` linha 13 (180 linhas)
   - Função muito grande: `scan_specific_folder_audit` linha 195 (207 linhas)
@@ -68,6 +67,9 @@ Gerado em: 2026-06-04 16:42:56
 - `backend\repertoire\helix_repertoire.py` | risco 6 | 327 linhas
   - Função muito grande: `detect_repertoire_mode` linha 148 (152 linhas)
   - Função grande: `detect_repertoire_mode` linha 148 (152 linhas)
+- `backend\modules\chat\app_registry_intent.py` | risco 6 | 317 linhas
+  - Função muito grande: `interpret_app_registry_intent` linha 37 (170 linhas)
+  - Função grande: `interpret_app_registry_intent` linha 37 (170 linhas)
 - `backend\modules\project_context\intent_handler.py` | risco 6 | 241 linhas
   - Função muito grande: `interpret_project_context_intent` linha 30 (186 linhas)
   - Função grande: `interpret_project_context_intent` linha 30 (186 linhas)
@@ -80,9 +82,6 @@ Gerado em: 2026-06-04 16:42:56
 - `backend\modules\system\pc_checkup.py` | risco 6 | 207 linhas
   - Função muito grande: `run_automatic_pc_checkup` linha 9 (199 linhas)
   - Função grande: `run_automatic_pc_checkup` linha 9 (199 linhas)
-- `backend\services\app_registry_service.py` | risco 5 | 725 linhas
-  - TODO/FIXME/HACK encontrados: 1
-- `backend\services\system_detail_service.py` | risco 5 | 662 linhas
 
 ## Erros de sintaxe
 
