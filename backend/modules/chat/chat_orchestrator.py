@@ -1,0 +1,575 @@
+from __future__ import annotations
+
+from sqlalchemy.orm import Session
+
+from backend.core.database import (
+    get_or_create_user,
+    get_or_create_conversation,
+)
+from backend.core.memory_service import (
+    load_relevant_memories,
+    save_memory_if_relevant,
+)
+from backend.core.obsidian_service import (
+    log_conversation_to_obsidian,
+    log_event_to_obsidian,
+)
+from backend.core.tone_router import (
+    detect_tone_mode,
+    build_tone_instruction,
+    is_pure_chaotic_provocation,
+    build_pure_chaotic_instruction,
+)
+from backend.persona.helix_prompt import HELIX_SYSTEM_PROMPT as SYSTEM_PROMPT
+from backend.repertoire.helix_repertoire import (
+    build_repertoire_context,
+    detect_repertoire_mode,
+)
+from backend.services.pc_checkup_service import _build_pc_context
+from backend.services.personality_engine import build_personality_context
+from backend.services.pop_culture_service import build_pop_culture_context
+from backend.services.social_response_service import (
+    get_reflex_response,
+    sanitize_helix_response,
+)
+from backend.services.storage_service import _build_storage_scan_context
+
+from backend.modules.chat.action_plan import (
+    build_simple_action_plan,
+    execute_action_plan,
+)
+from backend.modules.chat.app_registry_intent import (
+    handle_app_registry_intent,
+    interpret_app_registry_intent,
+)
+from backend.modules.chat.chat_history import (
+    load_recent_history,
+    save_history,
+)
+from backend.modules.chat.chat_request_utils import (
+    get_request_user_name,
+    get_selected_provider,
+    get_voice_mode,
+)
+from backend.modules.chat.chat_response import build_chat_response
+from backend.modules.chat.command_execution_flow import handle_command_execution_flow
+from backend.modules.chat.command_flow import (
+    handle_pending_command_confirmation,
+    register_pending_command,
+)
+from backend.modules.chat.command_router import decide_message_route
+from backend.modules.chat.conversation_summary import should_log_conversation
+from backend.modules.chat.obsidian_context import (
+    build_memory_context,
+    build_obsidian_context,
+)
+from backend.modules.chat.obsidian_note_intent import (
+    build_create_obsidian_note_response,
+    is_create_obsidian_note_question,
+)
+from backend.modules.chat.project_system_flow import handle_project_system_flow
+from backend.modules.chat.social_findings_flow import handle_social_findings_flow
+from backend.modules.chat.social_web_flow import (
+    handle_pop_culture_web_flow,
+    handle_social_web_flow,
+)
+from backend.modules.chat.temporal_history import (
+    build_temporal_history_response,
+    is_temporal_history_question,
+)
+from backend.modules.chat.web_flow import handle_web_flow
+
+
+def _safe_log_event(
+    event: str,
+    details: str,
+    user_name: str,
+) -> None:
+    try:
+        log_event_to_obsidian(
+            event=event,
+            context="/chat",
+            details=details,
+            user_name=user_name,
+        )
+
+    except Exception as exc:
+        print(f"Erro ao registrar evento no Obsidian: {exc}")
+
+
+def _build_dangerous_command_response(
+    user_message: str,
+    db: Session,
+    user_id: int,
+    request=None,
+    conversation_id: int | None = None,
+) -> dict:
+    result = (
+        "Isso parece uma ação sensível ou perigosa. "
+        "Por segurança, eu não vou executar direto.\n\n"
+        "Se for realmente necessário, reformule de forma específica e confirme a ação. "
+        "Nada foi alterado."
+    )
+
+    save_history(db, user_id, user_message, result, conversation_id)
+
+    return build_chat_response(result, request, conversation_id)
+
+
+def _should_check_app_registry(
+    user_message: str,
+    tone_mode: str,
+) -> bool:
+    skip_app_registry_for_social_tone = tone_mode in {
+        "casual_mode",
+        "casual_chaotic_light",
+        "casual_chaotic_full",
+        "friend_demo_mode",
+        "debate_mode",
+    }
+
+    explicit_app_registry_terms = [
+        "registro de apps",
+        "registro dos apps",
+        "mapa de apps",
+        "mapa de programas",
+        "apps conhecidos",
+        "programas conhecidos",
+
+        "quais apps",
+        "quais programas",
+        "quais apps voce conhece",
+        "quais apps você conhece",
+        "quais programas voce conhece",
+        "quais programas você conhece",
+        "apps voce conhece",
+        "apps você conhece",
+        "programas voce conhece",
+        "programas você conhece",
+        "o que voce sabe abrir",
+        "o que você sabe abrir",
+        "o que consegue abrir",
+        "lista os apps",
+        "listar apps",
+        "lista os programas",
+        "listar programas",
+        "mostra os apps",
+        "mostrar apps",
+        "mostra os programas",
+        "mostrar programas",
+
+        "escaneia meus programas",
+        "escaneie meus programas",
+        "varre meus programas",
+        "scan dos programas",
+        "scan de programas",
+        "programas instalados",
+        "apps instalados",
+        "atualiza cache",
+        "known_apps",
+        "known apps",
+        "você conhece o app",
+        "voce conhece o app",
+        "você conhece o programa",
+        "voce conhece o programa",
+        "procura o app",
+        "procura o programa",
+        "acha o app",
+        "acha o programa",
+        "encontra o app",
+        "encontra o programa",
+        "qual o caminho do app",
+        "qual o caminho do programa",
+        "mostra o caminho do app",
+        "mostra o caminho do programa",
+    ]
+
+    message_lower = user_message.lower().strip()
+
+    return (
+        not skip_app_registry_for_social_tone
+        or any(term in message_lower for term in explicit_app_registry_terms)
+    )
+
+
+def _handle_action_plan_flow(
+    user_message: str,
+    db: Session,
+    user_id: int,
+    user_name: str,
+    request=None,
+    conversation_id: int | None = None,
+) -> dict | None:
+    plan = build_simple_action_plan(user_message)
+
+    if not plan:
+        return None
+
+    print("PLANO INTERPRETADO:", plan)
+
+    if plan.get("requires_confirmation"):
+        register_pending_command(
+            user_id=user_id,
+            action="action_plan",
+            target=plan,
+            user_message=user_message,
+        )
+
+        result = (
+            "Esse plano precisa de confirmação antes de executar.\n\n"
+            f"Motivo: {plan.get('reason')}\n\n"
+            "Ações planejadas:\n"
+        )
+
+        for action in plan.get("actions", []):
+            result += (
+                f"- `{action.get('action')}` em `{action.get('target')}` — "
+                f"{action.get('description')}\n"
+            )
+
+        result += "\nSe quiser executar, responda: `confirmar`."
+
+        save_history(db, user_id, user_message, result, conversation_id)
+
+        return build_chat_response(result, request, conversation_id)
+
+    result = execute_action_plan(
+        plan=plan,
+        user_message=user_message,
+        user_name=user_name,
+        confirmed=True,
+    )
+
+    save_history(db, user_id, user_message, result, conversation_id)
+
+    return build_chat_response(result, request, conversation_id)
+
+
+async def _build_final_ai_response(
+    user_message: str,
+    route: dict,
+    request,
+    db: Session,
+    user_id: int,
+    user_name: str,
+    voice_mode: bool,
+    conversation_id: int | None = None,
+) -> dict:
+    recent_history = load_recent_history(
+        db,
+        user_id,
+        conversation_id=conversation_id,
+    )
+
+    tone_mode = detect_tone_mode(user_message)
+    tone_instruction = build_tone_instruction(tone_mode)
+
+    pure_chaotic = (
+        tone_mode == "casual_chaotic_full"
+        and is_pure_chaotic_provocation(user_message)
+    )
+
+    reflex_response = get_reflex_response(
+        user_message=user_message,
+        tone_mode=tone_mode,
+        voice_mode=voice_mode,
+    )
+
+    if reflex_response:
+        save_history(db, user_id, user_message, reflex_response, conversation_id)
+
+        try:
+            if route.get("type") == "chat" and should_log_conversation(
+                user_message,
+                reflex_response,
+            ):
+                log_conversation_to_obsidian(
+                    user_message=user_message,
+                    ai_response=reflex_response,
+                    user_name=user_name,
+                )
+
+        except Exception as exc:
+            print(f"Erro ao registrar conversa reflexa no Obsidian: {exc}")
+
+        return build_chat_response(reflex_response, request, conversation_id)
+
+    if pure_chaotic:
+        tone_instruction += build_pure_chaotic_instruction()
+        recent_history = []
+        memory_context = ""
+        obsidian_context = ""
+        pc_context = ""
+        storage_scan_context = ""
+    else:
+        memories = load_relevant_memories(db, user_id)
+        memory_context = build_memory_context(memories)
+        obsidian_context = build_obsidian_context(user_message)
+        pc_context = _build_pc_context(user_message)
+        storage_scan_context = _build_storage_scan_context(user_message)
+
+    print("TONE MODE:", tone_mode)
+    print("PURE CHAOTIC:", pure_chaotic)
+
+    personality_context = build_personality_context(
+        user_message=user_message,
+        user_name=user_name,
+        tone_mode=tone_mode,
+        voice_mode=voice_mode,
+    )
+
+    repertoire_mode = detect_repertoire_mode(
+        user_message=user_message,
+        tone_mode=tone_mode,
+    )
+
+    print("REPERTOIRE MODE:", repertoire_mode)
+
+    pop_culture_context = build_pop_culture_context(user_message)
+
+    system_content = (
+        SYSTEM_PROMPT
+        + "\n\n"
+        + build_repertoire_context(mode=repertoire_mode)
+        + memory_context
+        + obsidian_context
+        + pc_context
+        + storage_scan_context
+        + personality_context
+        + pop_culture_context
+        + tone_instruction
+    )
+
+    if voice_mode:
+        system_content += (
+            "\nModo voz ativo: a mensagem do usuário foi transcrita do microfone. "
+            "Responda como se estivesse ouvindo a pessoa pelo Helix. "
+            "Use respostas mais curtas, naturais e boas para serem faladas."
+        )
+
+    messages = [
+        {
+            "role": "system",
+            "content": system_content,
+        },
+        *recent_history,
+        {
+            "role": "user",
+            "content": user_message,
+        },
+    ]
+
+    provider = get_selected_provider(request)
+
+    ai_response = await provider.generate(
+        messages,
+        model=request.model,
+        temperature=request.temperature,
+        top_p=request.top_p,
+        num_predict=request.num_predict,
+    )
+
+    ai_response = sanitize_helix_response(ai_response)
+
+    save_history(db, user_id, user_message, ai_response, conversation_id)
+
+    try:
+        if route.get("type") == "chat" and should_log_conversation(
+            user_message,
+            ai_response,
+        ):
+            log_conversation_to_obsidian(
+                user_message=user_message,
+                ai_response=ai_response,
+                user_name=user_name,
+            )
+
+    except Exception as exc:
+        print(f"Erro ao registrar conversa no Obsidian: {exc}")
+
+    return build_chat_response(ai_response, request, conversation_id)
+
+
+async def process_chat_logic(request, db: Session):
+    user_message = request.message.strip()
+    user_name = get_request_user_name(request)
+    voice_mode = get_voice_mode(request)
+
+    user = get_or_create_user(db, user_name)
+
+    conversation = get_or_create_conversation(
+        db=db,
+        user_id=user.id,
+        conversation_id=getattr(request, "conversation_id", None),
+        first_message=user_message,
+    )
+
+    conversation_id = conversation.id
+    setattr(request, "conversation_id", conversation_id)
+
+    if not user_message:
+        return build_chat_response("você não escreveu nada", request, conversation_id)
+
+    if is_temporal_history_question(user_message):
+        result = await build_temporal_history_response(
+            request=request,
+            db=db,
+            user_id=user.id,
+        )
+
+        save_history(db, user.id, user_message, result, conversation_id)
+
+        return build_chat_response(result, request, conversation_id)
+
+    if is_create_obsidian_note_question(user_message):
+        result = build_create_obsidian_note_response(user_message)
+
+        save_history(db, user.id, user_message, result, conversation_id)
+
+        _safe_log_event(
+            event="Nota criada no Obsidian pelo chat.",
+            details="O usuário pediu criação explícita de nota no Obsidian.",
+            user_name=user_name,
+        )
+
+        return build_chat_response(result, request, conversation_id)
+
+    pending_response = handle_pending_command_confirmation(
+        user_message=user_message,
+        db=db,
+        user_id=user.id,
+        user_name=user_name,
+        request=request,
+        conversation_id=conversation_id,
+    )
+
+    if pending_response:
+        return pending_response
+
+    social_findings_response = handle_social_findings_flow(
+        user_message=user_message,
+        db=db,
+        user_id=user.id,
+        user_name=user_name,
+        request=request,
+        conversation_id=conversation_id,
+    )
+
+    if social_findings_response:
+        return social_findings_response
+
+    web_response = handle_web_flow(
+        user_message=user_message,
+        db=db,
+        user_id=user.id,
+        user_name=user_name,
+        request=request,
+        conversation_id=conversation_id,
+    )
+
+    if web_response:
+        return web_response
+
+    pop_culture_response = await handle_pop_culture_web_flow(
+        user_message=user_message,
+        request=request,
+        db=db,
+        user_id=user.id,
+        conversation_id=conversation_id,
+    )
+
+    if pop_culture_response:
+        return pop_culture_response
+
+    social_web_response = await handle_social_web_flow(
+        user_message=user_message,
+        request=request,
+        db=db,
+        user_id=user.id,
+        conversation_id=conversation_id,
+    )
+
+    if social_web_response:
+        return social_web_response
+
+    project_system_response = handle_project_system_flow(
+        user_message=user_message,
+        db=db,
+        user_id=user.id,
+        user_name=user_name,
+        request=request,
+        conversation_id=conversation_id,
+    )
+
+    if project_system_response:
+        return project_system_response
+
+    route = decide_message_route(user_message)
+
+    print("ROTA DA MENSAGEM:", route)
+
+    if route.get("type") == "memory":
+        save_memory_if_relevant(db, user.id, user_message)
+
+    if route.get("type") == "dangerous_command":
+        return _build_dangerous_command_response(
+            user_message=user_message,
+            db=db,
+            user_id=user.id,
+            request=request,
+            conversation_id=conversation_id,
+        )
+
+    tone_mode_for_registry = detect_tone_mode(user_message)
+
+    if _should_check_app_registry(user_message, tone_mode_for_registry):
+        app_registry_intent = interpret_app_registry_intent(user_message)
+
+        if app_registry_intent:
+            app_registry_response = handle_app_registry_intent(
+                app_registry_intent=app_registry_intent,
+                user_message=user_message,
+                db=db,
+                user_id=user.id,
+                request=request,
+                conversation_id=conversation_id,
+            )
+
+            if app_registry_response:
+                return app_registry_response
+
+    action_plan_response = _handle_action_plan_flow(
+        user_message=user_message,
+        db=db,
+        user_id=user.id,
+        user_name=user_name,
+        request=request,
+        conversation_id=conversation_id,
+    )
+
+    if action_plan_response:
+        return action_plan_response
+
+    command_response = await handle_command_execution_flow(
+        route=route,
+        user_message=user_message,
+        db=db,
+        user_id=user.id,
+        user_name=user_name,
+        request=request,
+        conversation_id=conversation_id,
+    )
+
+    if command_response:
+        return command_response
+
+    return await _build_final_ai_response(
+        user_message=user_message,
+        route=route,
+        request=request,
+        db=db,
+        user_id=user.id,
+        user_name=user_name,
+        voice_mode=voice_mode,
+        conversation_id=conversation_id,
+    )
