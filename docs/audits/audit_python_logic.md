@@ -1,6 +1,6 @@
 # Auditoria de lógica Python
 
-Gerado em: 2026-06-06 20:19:12
+Gerado em: 2026-06-06 20:58:46
 
 ## Resumo rápido
 
@@ -33,9 +33,9 @@ Gerado em: 2026-06-06 20:19:12
   - Função muito grande: `scan_specific_folder_audit` linha 195 (207 linhas)
   - Função grande: `scan_full_drive_exhaustive` linha 13 (180 linhas)
   - Função grande: `scan_specific_folder_audit` linha 195 (207 linhas)
-- `backend\core\tone_router.py` | risco 11 | 754 linhas
-  - Função muito grande: `build_tone_instruction` linha 401 (276 linhas)
-  - Função grande: `build_tone_instruction` linha 401 (276 linhas)
+- `backend\core\tone_router.py` | risco 11 | 757 linhas
+  - Função muito grande: `build_tone_instruction` linha 401 (279 linhas)
+  - Função grande: `build_tone_instruction` linha 401 (279 linhas)
   - TODO/FIXME/HACK encontrados: 3
 - `backend\core\command_interpreter.py` | risco 11 | 682 linhas
   - Função muito grande: `interpret_command` linha 473 (210 linhas)
