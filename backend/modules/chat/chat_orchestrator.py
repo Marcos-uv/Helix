@@ -43,6 +43,7 @@ from backend.modules.chat.app_registry_intent import (
     interpret_app_registry_intent,
 )
 from backend.modules.chat.chat_history import (
+    load_global_recent_context,
     load_recent_history,
     save_history,
 )
@@ -261,6 +262,13 @@ async def _build_final_ai_response(
         conversation_id=conversation_id,
     )
 
+    global_recent_context = load_global_recent_context(
+        db=db,
+        user_id=user_id,
+        current_conversation_id=conversation_id,
+        limit=10,
+    )
+
     tone_mode = detect_tone_mode(user_message)
     tone_instruction = build_tone_instruction(tone_mode)
 
@@ -268,31 +276,6 @@ async def _build_final_ai_response(
         tone_mode == "casual_chaotic_full"
         and is_pure_chaotic_provocation(user_message)
     )
-
-    reflex_response = get_reflex_response(
-        user_message=user_message,
-        tone_mode=tone_mode,
-        voice_mode=voice_mode,
-    )
-
-    if reflex_response:
-        save_history(db, user_id, user_message, reflex_response, conversation_id)
-
-        try:
-            if route.get("type") == "chat" and should_log_conversation(
-                user_message,
-                reflex_response,
-            ):
-                log_conversation_to_obsidian(
-                    user_message=user_message,
-                    ai_response=reflex_response,
-                    user_name=user_name,
-                )
-
-        except Exception as exc:
-            print(f"Erro ao registrar conversa reflexa no Obsidian: {exc}")
-
-        return build_chat_response(reflex_response, request, conversation_id)
 
     if pure_chaotic:
         tone_instruction += build_pure_chaotic_instruction()
@@ -337,6 +320,7 @@ async def _build_final_ai_response(
         + "\n\n"
         + build_repertoire_context(mode=repertoire_mode)
         + memory_context
+        + global_recent_context
         + obsidian_context
         + pc_context
         + storage_scan_context
@@ -414,6 +398,32 @@ async def process_chat_logic(request, db: Session):
 
     if not user_message:
         return build_chat_response("você não escreveu nada", request, conversation_id)
+
+    # Respostas reflexas sociais curtas devem acontecer cedo,
+    # antes de fluxos de web, projeto, comandos ou LLM.
+    tone_mode = detect_tone_mode(user_message)
+
+    reflex_response = get_reflex_response(
+        user_message=user_message,
+        tone_mode=tone_mode,
+        voice_mode=voice_mode,
+    )
+
+    if reflex_response:
+        save_history(db, user.id, user_message, reflex_response, conversation_id)
+
+        try:
+            if should_log_conversation(user_message, reflex_response):
+                log_conversation_to_obsidian(
+                    user_message=user_message,
+                    ai_response=reflex_response,
+                    user_name=user_name,
+                )
+
+        except Exception as exc:
+            print(f"Erro ao registrar conversa reflexa no Obsidian: {exc}")
+
+        return build_chat_response(reflex_response, request, conversation_id)
 
     if is_temporal_history_question(user_message):
         result = await build_temporal_history_response(
