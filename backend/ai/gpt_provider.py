@@ -10,11 +10,15 @@ class GPTProvider(AIProvider):
         )
 
     async def generate(self, messages, **kwargs):
+        model = kwargs.get("model", "gpt-5-mini")
+
+        print(f"🤖 Modelo enviado para OpenAI: {model}")
+
         response = await self.client.chat.completions.create(
-            model=kwargs.get("model", "gpt-4.1-mini"),
+            model=model,
             messages=messages,
-            temperature=kwargs.get("temperature", 0.7),
-            top_p=kwargs.get("top_p", 0.9),
         )
+
+        print(f"✅ Modelo retornado pela OpenAI: {response.model}")
 
         return response.choices[0].message.content
