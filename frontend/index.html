@@ -3,142 +3,457 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Helix</title>
-  <link rel="stylesheet" href="./style.css?v=voice-record-23" />
+
+  <title>Helix Core</title>
+
+  <link rel="stylesheet" href="./style.css?v=helix-command-center-05" />
 </head>
+
 <body>
-  <main class="dashboard">
-    <header class="topbar">
-      <div class="brand">
-        <span>H.E.L.I.X</span>
-        <small class="online-dot">Online</small>
+  <main class="command-shell">
+    <aside id="moduleDrawer" class="module-drawer">
+      <div class="drawer-header">
+        <div class="hex-logo logo-image">
+          <img src="./assets/logo-helix.png" alt="Helix Logo" />
+        </div>
+
+        <div>
+          <h2>HELIX</h2>
+          <p>Núcleo de módulos</p>
+        </div>
+
+        <button id="closeModuleDrawer" type="button">×</button>
       </div>
 
-      <div class="time-box">
-        <span id="clock">--:--:--</span>
+      <nav class="drawer-nav">
+        <a class="active" href="./index.html">
+          <span>01</span>
+          <strong>Command Center</strong>
+          <small>Tela principal</small>
+        </a>
+
+        <a href="./chat.html">
+          <span>02</span>
+          <strong>Chat</strong>
+          <small>Conversas completas</small>
+        </a>
+
+        <a href="./system/system.html">
+          <span>03</span>
+          <strong>Sistema</strong>
+          <small>Hardware e processos</small>
+        </a>
+
+        <a href="./system/system.html">
+          <span>04</span>
+          <strong>Diagnóstico</strong>
+          <small>Análise operacional</small>
+        </a>
+
+        <a href="#">
+          <span>05</span>
+          <strong>Apps</strong>
+          <small>Scanner e abertura de programas</small>
+        </a>
+
+        <a href="#">
+          <span>06</span>
+          <strong>Memória</strong>
+          <small>PostgreSQL, Obsidian e contexto</small>
+        </a>
+
+        <a href="#">
+          <span>07</span>
+          <strong>Web</strong>
+          <small>Acesso externo e pesquisa</small>
+        </a>
+
+        <a href="#">
+          <span>08</span>
+          <strong>Configurações</strong>
+          <small>Preferências do Helix</small>
+        </a>
+      </nav>
+    </aside>
+
+    <div id="drawerBackdrop" class="drawer-backdrop"></div>
+
+    <header class="command-topbar">
+      <div class="brand-block">
+        <button
+          id="moduleMenuButton"
+          class="hex-logo logo-image brand-menu-trigger"
+          type="button"
+          title="Abrir módulos"
+          aria-label="Abrir menu de módulos"
+        >
+          <img src="./assets/logo-helix.png" alt="Helix Logo" />
+        </button>
+
+        <div>
+          <h1>HELIX CORE</h1>
+          <p>Assistente de Inteligência</p>
+        </div>
+
+        <span class="version">v1.0.0</span>
       </div>
 
-      <button class="settings-btn" type="button" title="Configuracoes">⚙</button>
+      <div class="top-line">
+        <span></span>
+        <strong></strong>
+      </div>
+
+      <div class="window-controls">
+        <button type="button" aria-label="Minimizar">—</button>
+        <button type="button" aria-label="Maximizar">□</button>
+        <button type="button" aria-label="Fechar">×</button>
+      </div>
     </header>
 
-    <aside class="left-panel">
-      <section class="card collapsible-card">
-        <button class="card-title card-toggle" type="button">
-          System Stats
-          <span>▾</span>
-        </button>
-
-        <div class="card-content">
-          <div class="stat">
-            <span>CPU Usage</span>
-            <strong id="cpuPercent">--%</strong>
-          </div>
-          <div class="bar"><div id="cpuBar"></div></div>
-
-          <div class="stat">
-            <span>RAM Usage</span>
-            <strong id="ramUsage">--</strong>
-          </div>
-          <div class="bar"><div id="ramBar"></div></div>
-
-          <div class="stat">
-            <span>Disk Usage</span>
-            <strong id="diskUsage">--</strong>
-          </div>
-          <div class="bar"><div id="diskBar"></div></div>
-
-          <div class="mini-grid">
-            <div>CPU<br><strong id="cpuMini">--%</strong></div>
-            <div>Memory<br><strong id="memoryMini">--%</strong></div>
-            <div>Disk<br><strong id="diskMini">--%</strong></div>
+    <section class="command-layout">
+      <aside class="left-stack">
+        <section class="panel voice-panel">
+          <div class="panel-header">
+            <h2>Voz</h2>
+            <span id="voiceStatus">Ativo</span>
           </div>
 
-          <h4>Processes</h4>
-          <div id="processList" class="process-list"></div>
+          <div class="voice-state">
+            <strong id="listening-status">Clique no microfone para falar</strong>
 
-          <small>Updated: <span id="lastUpdate">--</span></small>
+            <div class="voice-visual">
+              <div class="voice-bars left">
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+              </div>
+
+              <button id="micButton" class="mic-core" type="button" title="Ativar voz">
+                <span>🎙</span>
+              </button>
+
+              <div class="voice-bars right">
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+              </div>
+            </div>
+
+            <div class="input-level">
+              <small>Nível de entrada</small>
+
+              <div class="level-dots">
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel chat-preview-panel">
+          <div class="panel-header">
+            <h2>Chat Helix</h2>
+            <span>Online</span>
+          </div>
+
+          <div class="mini-chat">
+            <div class="chat-line helix">
+              <div class="avatar">H</div>
+
+              <div>
+                <div class="chat-meta">
+                  <strong>Helix</strong>
+                  <span>14:04:02</span>
+                </div>
+
+                <p>Sistemas normais. Como posso ajudar você hoje?</p>
+              </div>
+            </div>
+
+            <div class="chat-line user">
+              <div class="avatar user-icon">U</div>
+
+              <div>
+                <div class="chat-meta">
+                  <strong>Você</strong>
+                  <span>14:04:08</span>
+                </div>
+
+                <p>Analise o impacto do sistema atual.</p>
+              </div>
+            </div>
+
+            <div class="chat-line helix">
+              <div class="avatar">H</div>
+
+              <div>
+                <div class="chat-meta">
+                  <strong>Helix</strong>
+                  <span>14:04:11</span>
+                </div>
+
+                <p>Análise iniciada. Coletando dados e avaliando módulos ativos...</p>
+              </div>
+            </div>
+          </div>
+
+          <a class="mini-chat-link" href="./chat.html">
+            Abrir chat completo
+          </a>
+        </section>
+
+        <section class="panel quick-panel">
+          <div class="panel-header">
+            <h2>Comandos Rápidos</h2>
+            <span>Pronto</span>
+          </div>
+
+          <div class="quick-grid">
+            <a href="./system/system.html">
+              <span>▣</span>
+              <strong>Ver Sistema</strong>
+            </a>
+
+            <a href="./system/system.html">
+              <span>✣</span>
+              <strong>Mapa Neural</strong>
+            </a>
+
+            <a href="./system/system.html">
+              <span>◎</span>
+              <strong>Impacto</strong>
+            </a>
+
+            <a href="./chat.html">
+              <span>▤</span>
+              <strong>Relatório</strong>
+            </a>
+          </div>
+        </section>
+      </aside>
+
+      <section class="center-core">
+        <div class="core-title">
+          <h2>HELIX</h2>
+          <strong>CORE</strong>
+          <p>Assistente de Inteligência</p>
         </div>
-      </section>
 
-      <section class="card collapsible-card">
-        <button class="card-title card-toggle" type="button">
-          Weather
-          <span>▾</span>
-        </button>
+        <div class="orb-zone">
+          <canvas id="helixOrb"></canvas>
 
-        <div class="card-content">
-          <div class="weather-temp">25.2°C</div>
-          <p>Gaspar, BR</p>
-
-          <div class="mini-grid">
-            <div>Humidity<br><strong>94%</strong></div>
-            <div>Wind<br><strong>5.8 m/s</strong></div>
-            <div>Feels<br><strong>26.3°C</strong></div>
-          </div>
-        </div>
-      </section>
-
-      <section class="card collapsible-card">
-        <button class="card-title card-toggle" type="button">
-          System Uptime
-          <span>▾</span>
-        </button>
-
-        <div class="card-content">
-          <div class="uptime" id="uptime">--</div>
-
-          <div class="mini-grid">
-            <div>Session<br><strong>1</strong></div>
-            <div>Commands<br><strong id="commandCount">0</strong></div>
+          <div class="orb-rings">
+            <span></span>
+            <span></span>
+            <span></span>
           </div>
 
-          <div class="stat">
-            <span>System Load</span>
-            <strong id="systemLoad">--</strong>
-          </div>
-          <div class="bar"><div id="systemLoadBar"></div></div>
-        </div>
-      </section>
-    </aside>
-
-    <section class="center-panel">
-      <canvas id="helixOrb"></canvas>
-
-      <h1>H.E.L.I.X</h1>
-
-      <div class="listening-status">
-        <span></span>
-        Clique no microfone para falar
-      </div>
-
-      <div class="control-buttons">
-        <button id="micButton" type="button" title="Modo vivo de voz">🎙</button>
-      </div>
-    </section>
-
-    <aside class="right-panel">
-      <section class="conversation-card">
-        <div class="conversation-header">
-          <h2>Conversation</h2>
-          <button id="clearChat" type="button">Clear</button>
+          <div class="crosshair horizontal"></div>
+          <div class="crosshair vertical"></div>
         </div>
 
-        <div id="messages" class="messages">
-          <article class="message helix">
-            <p>Olá, eu sou HELIX. Como posso ajudá-lo hoje?</p>
-            <small>Online</small>
-          </article>
-        </div>
+        <form id="coreCommandForm" class="core-command">
+          <input
+            id="coreCommandInput"
+            type="text"
+            placeholder="Digite um comando ou faça uma pergunta..."
+            autocomplete="off"
+          />
 
-        <form id="chatForm" class="input-area">
-          <input id="messageInput" type="text" placeholder="Type a message..." />
-          <button id="sendButton" type="submit">➤</button>
+          <button type="submit">+</button>
         </form>
       </section>
-    </aside>
+
+      <aside class="right-stack">
+        <section class="panel session-panel">
+          <div class="panel-header">
+            <h2>Sessão</h2>
+            <span>Ativa</span>
+          </div>
+
+          <div class="info-list">
+            <div>
+              <span>Status</span>
+              <strong>Ativa</strong>
+            </div>
+
+            <div>
+              <span>Ligado desde</span>
+              <strong id="uptime">--</strong>
+            </div>
+
+            <div>
+              <span>Horário</span>
+              <strong id="clock">--:--:--</strong>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel system-panel">
+          <div class="panel-header">
+            <h2>Sistema</h2>
+            <span id="systemLoad">Nominal</span>
+          </div>
+
+          <div class="metric-list">
+            <div>
+              <span>CPU</span>
+
+              <div class="bar">
+                <i id="cpuBar"></i>
+              </div>
+
+              <strong id="cpuMini">--%</strong>
+            </div>
+
+            <div>
+              <span>Memória</span>
+
+              <div class="bar">
+                <i id="ramBar"></i>
+              </div>
+
+              <strong id="memoryMini">--%</strong>
+            </div>
+
+            <div>
+              <span>Disco</span>
+
+              <div class="bar">
+                <i id="diskBar"></i>
+              </div>
+
+              <strong id="diskMini">--%</strong>
+            </div>
+
+            <div>
+              <span>Rede</span>
+
+              <div class="bar">
+                <i id="networkMini"></i>
+              </div>
+
+              <strong id="networkUsage">--</strong>
+            </div>
+          </div>
+
+          <div class="temperature-row">
+            <span>Temperatura</span>
+            <strong>Sensor indisponível</strong>
+          </div>
+
+          <div class="status-row">
+            <span>Status</span>
+            <strong id="systemLoadText">Nominal</strong>
+          </div>
+        </section>
+
+        <section class="panel activity-panel">
+          <div class="panel-header">
+            <h2>Atividade Recente</h2>
+            <span>Logs</span>
+          </div>
+
+          <div class="activity-list" id="processList">
+            <div>
+              <span>14:04:02</span>
+              <p>Impact scan concluído</p>
+            </div>
+
+            <div>
+              <span>14:03:47</span>
+              <p>Coleta de dados iniciada</p>
+            </div>
+
+            <div>
+              <span>14:03:15</span>
+              <p>Comando recebido</p>
+            </div>
+
+            <div>
+              <span>14:02:58</span>
+              <p>Sessão iniciada</p>
+            </div>
+          </div>
+
+          <a class="activity-button" href="./system/system.html">
+            Ver toda atividade
+          </a>
+        </section>
+      </aside>
+    </section>
+
+    <section class="hidden-legacy">
+      <strong id="cpuPercent">--%</strong>
+      <strong id="ramUsage">--</strong>
+      <strong id="diskUsage">--</strong>
+      <div id="systemLoadBar"></div>
+      <div id="lastUpdate">--</div>
+      <div id="commandCount">0</div>
+    </section>
+
+    <footer class="command-footer">
+      <div>
+        <span>▣</span>
+        <strong>Conexão</strong>
+        <em>Segura</em>
+      </div>
+
+      <div>
+        <strong>Link</strong>
+        <em>Online</em>
+      </div>
+
+      <div>
+        <strong>Segurança</strong>
+        <em>Ativa</em>
+      </div>
+
+      <div>
+        <strong>ID</strong>
+        <em>HX-CORE-07</em>
+      </div>
+
+      <div class="footer-brand">
+        <span>HELIX CORE SYSTEMS</span>
+        <i></i>
+      </div>
+    </footer>
   </main>
 
-  <script src="./orb.js?v=voice-record-23"></script>
-  <script src="script.js?v=voice-clean-02"></script>
+  <script src="./orb.js?v=helix-command-center-orb-02"></script>
+  <script src="./script.js?v=helix-command-center-04"></script>
 </body>
 </html>

@@ -49,11 +49,57 @@ class User(Base):
         cascade="all, delete-orphan",
     )
 
+    conversations = relationship(
+        "Conversation",
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+
     memories = relationship(
         "Memory",
         back_populates="user",
         cascade="all, delete-orphan",
     )
+
+
+class Conversation(Base):
+    __tablename__ = "conversations"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id"),
+        nullable=True,
+        index=True,
+    )
+
+    title = Column(String(180), default="Nova conversa", nullable=False)
+
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    updated_at = Column(
+        DateTime,
+        default=datetime.utcnow,
+        index=True,
+    )
+
+    user = relationship(
+        "User",
+        back_populates="conversations",
+    )
+
+    messages = relationship(
+        "ChatHistory",
+        back_populates="conversation",
+        cascade="all, delete-orphan",
+    )
+
+
+Index(
+    "idx_conversations_user_updated",
+    Conversation.user_id,
+    Conversation.updated_at,
+)
 
 
 class ChatHistory(Base):
@@ -68,6 +114,13 @@ class ChatHistory(Base):
         index=True,
     )
 
+    conversation_id = Column(
+        Integer,
+        ForeignKey("conversations.id"),
+        nullable=True,
+        index=True,
+    )
+
     user_message = Column(Text, nullable=False)
     ai_response = Column(Text, nullable=False)
 
@@ -78,10 +131,21 @@ class ChatHistory(Base):
         back_populates="chats",
     )
 
+    conversation = relationship(
+        "Conversation",
+        back_populates="messages",
+    )
+
 
 Index(
     "idx_chat_history_user_timestamp",
     ChatHistory.user_id,
+    ChatHistory.timestamp,
+)
+
+Index(
+    "idx_chat_history_conversation_timestamp",
+    ChatHistory.conversation_id,
     ChatHistory.timestamp,
 )
 
@@ -162,6 +226,117 @@ def get_or_create_user(db, name: str):
         db.rollback()
         print(f"Erro ao criar usuário: {exc}")
         raise
+
+def generate_conversation_title(first_message: str | None) -> str:
+    if not first_message:
+        return "Nova conversa"
+
+    text = first_message.strip().replace("\n", " ")
+
+    while "  " in text:
+        text = text.replace("  ", " ")
+
+    text_lower = text.lower()
+
+    prefixes_to_remove = [
+        "me ajuda a ",
+        "me ajude a ",
+        "pode me ajudar a ",
+        "pode me ajudar com ",
+        "quero ",
+        "eu quero ",
+        "preciso ",
+        "preciso de ajuda com ",
+        "como eu faço para ",
+        "como faço para ",
+        "como fazer ",
+        "me explica ",
+        "explique ",
+        "fala sobre ",
+        "vamos ",
+        "bora ",
+    ]
+
+    for prefix in prefixes_to_remove:
+        if text_lower.startswith(prefix):
+            text = text[len(prefix):].strip()
+            break
+
+    text = text.strip(" .,!?:;")
+
+    if not text:
+        return "Nova conversa"
+
+    words = text.split()
+
+    title_words = words[:7]
+    title = " ".join(title_words)
+
+    if len(title) > 70:
+        title = title[:70].rstrip()
+
+    if len(title) <= 2:
+        return "Nova conversa"
+
+    return title[0].upper() + title[1:]
+
+def get_or_create_conversation(
+    db,
+    user_id: int,
+    conversation_id: int | None = None,
+    first_message: str | None = None,
+):
+    if conversation_id:
+        conversation = (
+            db.query(Conversation)
+            .filter(Conversation.id == conversation_id)
+            .filter(Conversation.user_id == user_id)
+            .first()
+        )
+
+        if conversation:
+            return conversation
+
+    title = generate_conversation_title(first_message)
+
+    try:
+        conversation = Conversation(
+            user_id=user_id,
+            title=title,
+            created_at=datetime.utcnow(),
+            updated_at=datetime.utcnow(),
+        )
+
+        db.add(conversation)
+        db.commit()
+        db.refresh(conversation)
+
+        return conversation
+
+    except SQLAlchemyError as exc:
+        db.rollback()
+        print(f"Erro ao criar conversa: {exc}")
+        raise
+
+
+def update_conversation_timestamp(db, conversation_id: int) -> None:
+    try:
+        conversation = (
+            db.query(Conversation)
+            .filter(Conversation.id == conversation_id)
+            .first()
+        )
+
+        if not conversation:
+            return
+
+        conversation.updated_at = datetime.utcnow()
+
+        db.commit()
+
+    except SQLAlchemyError as exc:
+        db.rollback()
+        print(f"Erro ao atualizar conversa: {exc}")
 
 
 def get_db():

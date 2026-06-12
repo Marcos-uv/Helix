@@ -1,12 +1,27 @@
 const API_BASE_URL = window.location.origin;
 
-const formEl = document.querySelector("#chatForm");
-const inputEl = document.querySelector("#messageInput");
+const formEl =
+  document.querySelector("#coreCommandForm") ||
+  document.querySelector("#chatForm");
+
+const inputEl =
+  document.querySelector("#coreCommandInput") ||
+  document.querySelector("#messageInput");
+
 const messagesEl = document.querySelector("#messages");
 const clearButtonEl = document.querySelector("#clearChat");
 const micButton = document.querySelector("#micButton");
-const voiceStatusEl = document.querySelector(".listening-status");
+
+const voiceStatusEl =
+  document.querySelector("#listening-status") ||
+  document.querySelector(".listening-status");
+
 const clockEl = document.querySelector("#clock");
+
+const moduleMenuButton = document.querySelector("#moduleMenuButton");
+const closeModuleDrawer = document.querySelector("#closeModuleDrawer");
+const moduleDrawer = document.querySelector("#moduleDrawer");
+const drawerBackdrop = document.querySelector("#drawerBackdrop");
 
 let recognition = null;
 let liveMode = false;
@@ -18,8 +33,50 @@ let commandCount = 0;
 let systemInterval = null;
 let restartTimer = null;
 
+/*
+  Conversas separadas:
+  - Command Center / voz usa helix_command_center_conversation_id
+  - Aba Chat / texto usa helix_chat_conversation_id
+
+  Isso evita a bagunça de uma fala no microfone virar conversa nova
+  ou aparecer misturada no chat escrito.
+*/
+let commandCenterConversationId =
+  localStorage.getItem("helix_command_center_conversation_id") || null;
+
+let chatConversationId =
+  localStorage.getItem("helix_chat_conversation_id") || null;
+
 window.HELIX_ORB_MODE = "idle";
 window.HELIX_AUDIO_LEVEL = 0;
+
+/* =========================
+   DRAWER / MENU
+========================= */
+
+function openModuleDrawer() {
+  moduleDrawer?.classList.add("open");
+  drawerBackdrop?.classList.add("open");
+}
+
+function closeDrawer() {
+  moduleDrawer?.classList.remove("open");
+  drawerBackdrop?.classList.remove("open");
+}
+
+moduleMenuButton?.addEventListener("click", openModuleDrawer);
+closeModuleDrawer?.addEventListener("click", closeDrawer);
+drawerBackdrop?.addEventListener("click", closeDrawer);
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    closeDrawer();
+  }
+});
+
+/* =========================
+   ORB / STATE
+========================= */
 
 function setOrbMode(mode) {
   window.HELIX_ORB_MODE = mode;
@@ -33,15 +90,20 @@ function setInteractionState(state, label) {
     listening: "listening",
     processing: "processing",
     speaking: "speaking",
-    error: "idle",
+    error: "error",
   };
 
   setOrbMode(modes[state] || "idle");
   document.body.dataset.helixState = state;
 
-  if (voiceStatusEl) {
-    voiceStatusEl.innerHTML = `<span></span>${label}`;
+  if (!voiceStatusEl) return;
+
+  if (voiceStatusEl.id === "listening-status") {
+    voiceStatusEl.textContent = label;
+    return;
   }
+
+  voiceStatusEl.innerHTML = `<span></span>${label}`;
 }
 
 function scheduleListening(delay = 500) {
@@ -54,24 +116,65 @@ function scheduleListening(delay = 500) {
   }, delay);
 }
 
+/* =========================
+   MESSAGES / ACTIVITY
+========================= */
+
 function addMessage(role, content) {
-  if (!messagesEl) return;
+  if (messagesEl) {
+    const article = document.createElement("article");
+    article.className = `message ${role}`;
 
-  const article = document.createElement("article");
-  article.className = `message ${role}`;
+    const p = document.createElement("p");
+    p.textContent = content;
 
-  const p = document.createElement("p");
-  p.textContent = content;
+    const small = document.createElement("small");
+    small.textContent = role === "user" ? "Você" : "HELIX";
 
-  const small = document.createElement("small");
-  small.textContent = role === "user" ? "Você" : "HELIX";
+    article.appendChild(p);
+    article.appendChild(small);
 
-  article.appendChild(p);
-  article.appendChild(small);
+    messagesEl.appendChild(article);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
 
-  messagesEl.appendChild(article);
-  messagesEl.scrollTop = messagesEl.scrollHeight;
+  addActivity(role === "user" ? "Comando enviado" : "Resposta recebida");
 }
+
+function addActivity(text) {
+  const processList = document.querySelector("#processList");
+
+  if (!processList) return;
+
+  const now = new Date().toLocaleTimeString("pt-BR", {
+    hour12: false,
+  });
+
+  const div = document.createElement("div");
+  div.innerHTML = `
+    <span>${now}</span>
+    <p>${escapeHtml(text)}</p>
+  `;
+
+  processList.prepend(div);
+
+  while (processList.children.length > 6) {
+    processList.removeChild(processList.lastElementChild);
+  }
+}
+
+function escapeHtml(value) {
+  return String(value || "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}
+
+/* =========================
+   NATURAL SPEECH
+========================= */
 
 function normalizeText(text) {
   return String(text || "")
@@ -86,7 +189,9 @@ function commandFromNaturalSpeech(text) {
   const normalized = normalizeText(original);
 
   if (/^(helix|relix|elix|alex|hey helix|ei helix)[,\s-]+/.test(normalized)) {
-    return original.replace(/^(helix|relix|elix|alex|hey helix|ei helix)[,\s-]+/i, "").trim();
+    return original
+      .replace(/^(helix|relix|elix|alex|hey helix|ei helix)[,\s-]+/i, "")
+      .trim();
   }
 
   if (/^(abre|abrir|abra) (o )?(obs|obsidian|obsidina|obisidian)$/.test(normalized)) {
@@ -102,12 +207,18 @@ function commandFromNaturalSpeech(text) {
   }
 
   if (/^(anota|anotar|guarda isso|salva isso|cria uma nota|criar nota)\b/.test(normalized)) {
-    const content = original.replace(/^(anota|anotar|guarda isso|salva isso|cria uma nota|criar nota)[,:]?\s*/i, "").trim();
+    const content = original
+      .replace(/^(anota|anotar|guarda isso|salva isso|cria uma nota|criar nota)[,:]?\s*/i, "")
+      .trim();
+
     return `salvar no obsidian Nota de voz: ${content}`;
   }
 
   if (/^(busca|buscar|procura|procurar)\b/.test(normalized)) {
-    const content = original.replace(/^(busca|buscar|procura|procurar)\s*/i, "").trim();
+    const content = original
+      .replace(/^(busca|buscar|procura|procurar)\s*/i, "")
+      .trim();
+
     return `buscar ${content} no obsidian`;
   }
 
@@ -119,6 +230,10 @@ function shouldStopVoice(text) {
 
   return /^(parar|cancelar|desligar voz|para de ouvir|modo texto|chega)$/.test(normalized);
 }
+
+/* =========================
+   TTS
+========================= */
 
 function finishSpeaking() {
   isSpeaking = false;
@@ -166,33 +281,34 @@ async function speak(text) {
   try {
     const response = await fetch(`${API_BASE_URL}/tts`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify({ text }),
     });
 
     const contentType = response.headers.get("content-type") || "";
-
-    console.log("TTS status:", response.status);
-    console.log("TTS content-type:", contentType);
 
     if (!response.ok || !contentType.includes("audio")) {
       throw new Error("TTS remoto indisponível");
     }
 
     const audioBlob = await response.blob();
-
-    console.log("TTS blob size:", audioBlob.size);
-    console.log("TTS blob type:", audioBlob.type);
-
     const audioUrl = URL.createObjectURL(audioBlob);
     const audio = new Audio(audioUrl);
 
+    audio.onplay = () => {
+      window.HELIX_AUDIO_LEVEL = 0.75;
+    };
+
     audio.onended = () => {
+      window.HELIX_AUDIO_LEVEL = 0;
       URL.revokeObjectURL(audioUrl);
       finishSpeaking();
     };
 
     audio.onerror = () => {
+      window.HELIX_AUDIO_LEVEL = 0;
       URL.revokeObjectURL(audioUrl);
       speakFallback(text);
     };
@@ -200,8 +316,41 @@ async function speak(text) {
     await audio.play();
   } catch (error) {
     console.warn("Usando fallback do navegador:", error);
+    window.HELIX_AUDIO_LEVEL = 0.35;
     speakFallback(text);
   }
+}
+
+/* =========================
+   CHAT / COMMAND
+========================= */
+
+function getCurrentConversationId(voiceMode) {
+  return voiceMode ? commandCenterConversationId : chatConversationId;
+}
+
+function saveCurrentConversationId(voiceMode, conversationId) {
+  if (!conversationId) return;
+
+  const cleanId = String(conversationId);
+
+  if (voiceMode) {
+    commandCenterConversationId = cleanId;
+
+    localStorage.setItem(
+      "helix_command_center_conversation_id",
+      cleanId
+    );
+
+    return;
+  }
+
+  chatConversationId = cleanId;
+
+  localStorage.setItem(
+    "helix_chat_conversation_id",
+    cleanId
+  );
 }
 
 async function sendMessage(message, voiceMode = false) {
@@ -224,17 +373,26 @@ async function sendMessage(message, voiceMode = false) {
   stopSystemMonitor();
   setInteractionState("processing", "Pensando...");
 
+  const conversationId = getCurrentConversationId(voiceMode);
+
   try {
     const response = await fetch(`${API_BASE_URL}/chat`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify({
         message: cleanMessage,
         voice_mode: voiceMode,
+        conversation_id: conversationId,
       }),
     });
 
     const data = await response.json();
+
+    if (data.conversation_id) {
+      saveCurrentConversationId(voiceMode, data.conversation_id);
+    }
 
     const helixResponse =
       data.response ||
@@ -242,10 +400,8 @@ async function sendMessage(message, voiceMode = false) {
       data.reply ||
       data.error ||
       "Resposta recebida.";
-    
-    const helixSpeechResponse =
-      data.speech_response ||
-      helixResponse;
+
+    const helixSpeechResponse = data.speech_response || helixResponse;
 
     addMessage("helix", helixResponse);
 
@@ -257,7 +413,6 @@ async function sendMessage(message, voiceMode = false) {
     }
 
     await speak(helixSpeechResponse);
-
   } catch (error) {
     console.error(error);
     addMessage("helix", "Erro ao conectar com o backend do Helix.");
@@ -267,6 +422,10 @@ async function sendMessage(message, voiceMode = false) {
   }
 }
 
+/* =========================
+   MICROPHONE
+========================= */
+
 async function ensureMicrophoneReady() {
   if (
     !window.isSecureContext &&
@@ -274,7 +433,11 @@ async function ensureMicrophoneReady() {
     location.hostname !== "localhost"
   ) {
     setInteractionState("error", "Microfone exige localhost ou HTTPS");
-    addMessage("helix", "Abra pelo endereço local do Helix, por exemplo http://127.0.0.1:8000/app/.");
+    addMessage(
+      "helix",
+      "Abra pelo endereço local do Helix, por exemplo http://127.0.0.1:8000/app/."
+    );
+
     return false;
   }
 
@@ -314,7 +477,9 @@ async function listenWithRecorderFallback() {
     const chunks = [];
 
     recorder.addEventListener("dataavailable", (event) => {
-      if (event.data.size > 0) chunks.push(event.data);
+      if (event.data.size > 0) {
+        chunks.push(event.data);
+      }
     });
 
     const stopped = new Promise((resolve) => {
@@ -335,6 +500,7 @@ async function listenWithRecorderFallback() {
 
     const audioBlob = new Blob(chunks, { type: mimeType });
     const formData = new FormData();
+
     formData.append("audio", audioBlob, "helix-voice.webm");
 
     const response = await fetch(`${API_BASE_URL}/voice/transcribe-file`, {
@@ -351,7 +517,13 @@ async function listenWithRecorderFallback() {
       return;
     }
 
-    if (inputEl) inputEl.value = text;
+    /*
+      Só preenche o input visual se estivermos no Command Center.
+      Se estivermos na aba Chat, não joga fala de microfone no #messageInput.
+    */
+    if (inputEl && inputEl.id === "coreCommandInput") {
+      inputEl.value = text;
+    }
 
     const command = commandFromNaturalSpeech(text);
     await sendMessage(command, true);
@@ -438,7 +610,11 @@ function initSpeechRecognition() {
 
     pendingTranscript = transcript;
 
-    if (inputEl) {
+    /*
+      Só mostra a transcrição no input do Command Center.
+      Isso impede o microfone de escrever no campo do Chat.
+    */
+    if (inputEl && inputEl.id === "coreCommandInput") {
       inputEl.value = transcript;
     }
 
@@ -557,25 +733,13 @@ function toggleLiveMode() {
   }
 
   isSpeaking = false;
+  window.HELIX_AUDIO_LEVEL = 0;
   setInteractionState("idle", "Modo vivo desativado");
 }
 
-if (formEl) {
-  formEl.addEventListener("submit", (event) => {
-    event.preventDefault();
-    sendMessage(inputEl?.value || "", false);
-  });
-}
-
-if (clearButtonEl) {
-  clearButtonEl.addEventListener("click", () => {
-    if (messagesEl) {
-      messagesEl.innerHTML = "";
-    }
-  });
-}
-
-micButton?.addEventListener("click", toggleLiveMode);
+/* =========================
+   SYSTEM METRICS
+========================= */
 
 function updateClock() {
   if (!clockEl) return;
@@ -609,7 +773,9 @@ function stopSystemMonitor() {
 
 async function fetchSystemMetrics() {
   try {
-    const response = await fetch(`${API_BASE_URL}/system`);
+    const response = await fetch(`${API_BASE_URL}/system`, {
+      cache: "no-store",
+    });
 
     if (!response.ok) {
       throw new Error("Erro ao buscar /system");
@@ -620,6 +786,7 @@ async function fetchSystemMetrics() {
   } catch (error) {
     console.error("Erro ao buscar métricas:", error);
     updateText("#systemLoad", "Offline");
+    updateText("#systemLoadText", "Offline");
   }
 }
 
@@ -629,10 +796,12 @@ function updateSystemUI(data) {
   const diskPercent = Number(data.disk?.percent || 0);
 
   updateText("#cpuPercent", `${cpuPercent.toFixed(0)}%`);
+
   updateText(
     "#ramUsage",
     `${data.memory?.used_gb ?? "--"} / ${data.memory?.total_gb ?? "--"} GB`
   );
+
   updateText(
     "#diskUsage",
     `${data.disk?.used_gb ?? "--"} / ${data.disk?.total_gb ?? "--"} GB`
@@ -644,7 +813,9 @@ function updateSystemUI(data) {
 
   updateText(
     "#lastUpdate",
-    new Date().toLocaleTimeString("pt-BR", { hour12: false })
+    new Date().toLocaleTimeString("pt-BR", {
+      hour12: false,
+    })
   );
 
   updateBar("#cpuBar", cpuPercent);
@@ -655,8 +826,7 @@ function updateSystemUI(data) {
     updateText("#uptime", data.uptime.boot_time);
   }
 
-  updateProcesses(data.processes || {});
-  updateSystemLoad(cpuPercent, memoryPercent);
+  updateSystemLoad(cpuPercent, memoryPercent, diskPercent);
 }
 
 function updateText(selector, value) {
@@ -672,56 +842,61 @@ function updateBar(selector, percent) {
 
   if (!el) return;
 
-  const safePercent = Math.min(Math.max(percent, 0), 100);
+  const safePercent = Math.min(Math.max(Number(percent) || 0, 0), 100);
   el.style.width = `${safePercent}%`;
 }
 
-function updateProcesses(processes) {
-  const processList = document.querySelector("#processList");
-
-  if (!processList) return;
-
-  processList.innerHTML = "";
-
-  Object.entries(processes).forEach(([name, running]) => {
-    const div = document.createElement("div");
-    div.className = "process-item";
-
-    div.innerHTML = `
-      <span>${name}</span>
-      <span class="${running ? "on" : "off"}">
-        ${running ? "Online" : "Offline"}
-      </span>
-    `;
-
-    processList.appendChild(div);
-  });
-}
-
-function updateSystemLoad(cpuPercent, memoryPercent) {
+function updateSystemLoad(cpuPercent, memoryPercent, diskPercent) {
   const averageLoad = Math.round((cpuPercent + memoryPercent) / 2);
-  const label =
-    averageLoad >= 75 ? "High" : averageLoad >= 40 ? "Moderate" : "Low";
+
+  let label = "Nominal";
+
+  if (diskPercent >= 92) {
+    label = "Crítico";
+  } else if (averageLoad >= 75) {
+    label = "Alto";
+  } else if (averageLoad >= 40) {
+    label = "Moderado";
+  } else {
+    label = "Baixo";
+  }
 
   updateText("#systemLoad", label);
+  updateText("#systemLoadText", label);
   updateBar("#systemLoadBar", averageLoad);
 
   if (!isSpeaking && !liveMode && interactionState !== "processing") {
-    setOrbMode(averageLoad >= 85 ? "processing" : "idle");
+    setOrbMode(label === "Crítico" ? "processing" : "idle");
   }
 }
 
-function setupCollapsibleCards() {
-  document.querySelectorAll(".collapsible-card").forEach((card) => {
-    const button = card.querySelector(".card-toggle");
+/* =========================
+   EVENTS
+========================= */
 
-    if (!button) return;
+if (formEl) {
+  formEl.addEventListener("submit", (event) => {
+    event.preventDefault();
 
-    button.addEventListener("click", () => {
-      card.classList.toggle("collapsed");
-    });
+    /*
+      Se o formulário for o chatForm, é chat escrito.
+      Se for coreCommandForm, é Command Center.
+      Porém, como o coreCommandForm é texto digitado no Command Center,
+      aqui deixamos voiceMode false para não misturar com voz.
+    */
+    sendMessage(inputEl?.value || "", false);
   });
 }
+
+if (clearButtonEl) {
+  clearButtonEl.addEventListener("click", () => {
+    if (messagesEl) {
+      messagesEl.innerHTML = "";
+    }
+  });
+}
+
+micButton?.addEventListener("click", toggleLiveMode);
 
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
@@ -736,11 +911,15 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 
+/* =========================
+   BOOT
+========================= */
+
 initSpeechRecognition();
 setInteractionState("idle", "Clique no microfone para falar");
 
 updateClock();
 setInterval(updateClock, 1000);
 
-setupCollapsibleCards();
+updateCommandCount();
 startSystemMonitor();

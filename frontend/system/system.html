@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <title>Helix System</title>
+
+  <link rel="stylesheet" href="./system.css?v=system-detail-blue-01" />
+</head>
+
+<body>
+  <main class="system-shell">
+    <header class="system-topbar">
+      <a class="back-link" href="../index.html">
+        ← Voltar ao Command Center
+      </a>
+
+      <div class="top-center">
+        <div>
+          <h1>HELIX SYSTEM // DETALHES DE HARDWARE</h1>
+          <p>Leitura detalhada do PC, componentes, processos e prontidão do Helix.</p>
+        </div>
+      </div>
+
+      <div class="top-meta">
+        <div>
+          <span>Tempo ligado</span>
+          <strong id="uptimeValue">--</strong>
+        </div>
+
+        <div>
+          <span>Status</span>
+          <strong id="systemStatus">Carregando</strong>
+        </div>
+
+        <div>
+          <span>Modo</span>
+          <strong>Análise Profunda</strong>
+        </div>
+      </div>
+    </header>
+
+    <section class="system-grid">
+      <section class="panel identity-panel">
+        <div class="panel-header">
+          <h2>Identidade do Sistema</h2>
+          <span id="identityStatus">Online</span>
+        </div>
+
+        <div class="identity-list">
+          <div>
+            <span>Nome do PC</span>
+            <strong id="hostName">--</strong>
+          </div>
+
+          <div>
+            <span>Sistema operacional</span>
+            <strong id="osName">--</strong>
+          </div>
+
+          <div>
+            <span>Arquitetura</span>
+            <strong id="architecture">--</strong>
+          </div>
+
+          <div>
+            <span>Inicialização</span>
+            <strong id="bootTime">--</strong>
+          </div>
+
+          <div>
+            <span>Processador</span>
+            <strong id="cpuName">--</strong>
+          </div>
+
+          <div>
+            <span>Placa de vídeo</span>
+            <strong id="gpuName">--</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel metric-panel cpu-panel">
+        <div class="panel-header">
+          <h2>CPU // Detalhes</h2>
+          <span id="cpuState">--</span>
+        </div>
+
+        <div class="metric-main">
+          <div class="ring">
+            <strong id="cpuPercent">--</strong>
+            <span>Uso</span>
+          </div>
+
+          <div class="sparkline" id="cpuGraph"></div>
+        </div>
+
+        <div class="metric-info">
+          <div>
+            <span>Núcleos</span>
+            <strong id="cpuCores">--</strong>
+          </div>
+
+          <div>
+            <span>Threads</span>
+            <strong id="cpuThreads">--</strong>
+          </div>
+
+          <div>
+            <span>Clock</span>
+            <strong id="cpuClock">--</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel metric-panel gpu-panel">
+        <div class="panel-header">
+          <h2>GPU // Detalhes</h2>
+          <span id="gpuState">--</span>
+        </div>
+
+        <div class="metric-main">
+          <div class="ring">
+            <strong id="gpuPercent">--</strong>
+            <span>Uso</span>
+          </div>
+
+          <div class="sparkline" id="gpuGraph"></div>
+        </div>
+
+        <div class="metric-info">
+          <div>
+            <span>VRAM</span>
+            <strong id="gpuVram">--</strong>
+          </div>
+
+          <div>
+            <span>Driver</span>
+            <strong id="gpuDriver">--</strong>
+          </div>
+
+          <div>
+            <span>Temp.</span>
+            <strong id="gpuTemp">--</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel memory-panel">
+        <div class="panel-header">
+          <h2>Memória // RAM</h2>
+          <span id="memoryState">--</span>
+        </div>
+
+        <div class="memory-layout">
+          <div class="ring large">
+            <strong id="memoryPercent">--</strong>
+            <span>Uso</span>
+          </div>
+
+          <div class="memory-bars" id="memoryBlocks"></div>
+        </div>
+
+        <div class="metric-info">
+          <div>
+            <span>Total</span>
+            <strong id="memoryTotal">--</strong>
+          </div>
+
+          <div>
+            <span>Usado</span>
+            <strong id="memoryUsed">--</strong>
+          </div>
+
+          <div>
+            <span>Livre</span>
+            <strong id="memoryFree">--</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel storage-panel">
+        <div class="panel-header">
+          <h2>Dispositivos de Armazenamento</h2>
+          <span id="storageState">--</span>
+        </div>
+
+        <div id="storageList" class="storage-list">
+          <div class="empty">Carregando discos...</div>
+        </div>
+      </section>
+
+      <section class="panel network-panel">
+        <div class="panel-header">
+          <h2>Status da Rede</h2>
+          <span id="networkState">--</span>
+        </div>
+
+        <div class="network-grid">
+          <div>
+            <span>Interface</span>
+            <strong id="networkInterface">--</strong>
+          </div>
+
+          <div>
+            <span>IP</span>
+            <strong id="networkIp">--</strong>
+          </div>
+
+          <div>
+            <span>Enviado</span>
+            <strong id="networkSent">--</strong>
+          </div>
+
+          <div>
+            <span>Recebido</span>
+            <strong id="networkReceived">--</strong>
+          </div>
+        </div>
+
+        <div class="sparkline wide" id="networkGraph"></div>
+      </section>
+
+      <section class="panel process-panel">
+        <div class="panel-header">
+          <h2>Visão Geral dos Processos</h2>
+          <span id="processState">Maior uso</span>
+        </div>
+
+        <div class="process-table">
+          <div class="process-head">
+            <span>Nome</span>
+            <span>CPU</span>
+            <span>RAM</span>
+            <span>Status</span>
+          </div>
+
+          <div id="processList">
+            <div class="empty">Carregando processos...</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel readiness-panel">
+        <div class="panel-header">
+          <h2>Prontidão do Helix</h2>
+          <span id="readinessState">--</span>
+        </div>
+
+        <div class="readiness-grid">
+          <div class="ready-card">
+            <strong id="backendReady">--</strong>
+            <span>Backend</span>
+          </div>
+
+          <div class="ready-card">
+            <strong id="databaseReady">--</strong>
+            <span>PostgreSQL</span>
+          </div>
+
+          <div class="ready-card">
+            <strong id="ollamaReady">--</strong>
+            <span>Ollama</span>
+          </div>
+
+          <div class="ready-card">
+            <strong id="ttsReady">--</strong>
+            <span>TTS</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel recommendations-panel">
+        <div class="panel-header">
+          <h2>Recomendações do Helix</h2>
+          <span id="recommendationState">Análise</span>
+        </div>
+
+        <div id="recommendationList" class="recommendation-list">
+          <div class="empty">Aguardando leitura do sistema...</div>
+        </div>
+      </section>
+    </section>
+
+    <footer class="system-footer">
+      <button class="active" type="button">Visão Geral</button>
+      <button type="button">Sistema</button>
+      <button type="button">Diagnóstico</button>
+      <button type="button">Rede</button>
+      <button type="button">Logs</button>
+      <button type="button">Configurações</button>
+    </footer>
+  </main>
+
+  <script src="./system.js?v=system-detail-01"></script>
+</body>
+</html>

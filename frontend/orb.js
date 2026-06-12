@@ -1,20 +1,25 @@
 const canvas = document.getElementById("helixOrb");
 const ctx = canvas.getContext("2d");
 
-canvas.width = 560;
-canvas.height = 560;
+const ORB_SIZE = 760;
+
+canvas.width = ORB_SIZE;
+canvas.height = ORB_SIZE;
 
 window.HELIX_ORB_MODE = window.HELIX_ORB_MODE || "idle";
 window.HELIX_AUDIO_LEVEL = window.HELIX_AUDIO_LEVEL || 0;
 
-const center = { x: canvas.width / 2, y: canvas.height / 2 };
+const center = {
+  x: canvas.width / 2,
+  y: canvas.height / 2,
+};
 
-const POINTS = 165;
-const RADIUS = 160;
+const POINTS = 210;
+const RADIUS = 205;
 
 const points = [];
 
-for (let i = 0; i < POINTS; i++) {
+for (let i = 0; i < POINTS; i += 1) {
   const theta = Math.random() * Math.PI * 2;
   const phi = Math.acos(2 * Math.random() - 1);
 
@@ -22,23 +27,45 @@ for (let i = 0; i < POINTS; i++) {
     x: RADIUS * Math.sin(phi) * Math.cos(theta),
     y: RADIUS * Math.sin(phi) * Math.sin(theta),
     z: RADIUS * Math.cos(phi),
-    size: 1 + Math.random() * 1.9,
+    size: 0.9 + Math.random() * 1.8,
     glow: Math.random(),
     offset: Math.random() * Math.PI * 2,
+    type: Math.random() > 0.88 ? "hub" : "node",
+  });
+}
+
+const particles = [];
+
+for (let i = 0; i < 60; i += 1) {
+  particles.push({
+    angle: Math.random() * Math.PI * 2,
+    radius: 185 + Math.random() * 170,
+    speed: 0.001 + Math.random() * 0.003,
+    size: 0.8 + Math.random() * 1.5,
+    alpha: 0.12 + Math.random() * 0.32,
   });
 }
 
 const state = {
-  speed: 0.004,
+  speed: 0.0038,
   radiusPulse: 1,
-  lineAlpha: 0.32,
-  pointGlow: 0.6,
-  coreGlow: 0.45,
+  lineAlpha: 0.28,
+  pointGlow: 0.58,
+  coreGlow: 0.52,
+  ringAlpha: 0.35,
+  scanAlpha: 0.22,
   audio: 0,
 };
 
+let rotation = 0;
+let scanAngle = 0;
+
 function lerp(current, target, amount) {
   return current + (target - current) * amount;
+}
+
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
 }
 
 function getTargetState() {
@@ -46,105 +73,439 @@ function getTargetState() {
 
   if (mode === "listening") {
     return {
-      speed: 0.007,
-      radiusPulse: 1.08,
-      lineAlpha: 0.45,
-      pointGlow: 0.8,
-      coreGlow: 0.7,
+      speed: 0.0062,
+      radiusPulse: 1.07,
+      lineAlpha: 0.42,
+      pointGlow: 0.78,
+      coreGlow: 0.75,
+      ringAlpha: 0.5,
+      scanAlpha: 0.42,
     };
   }
 
   if (mode === "processing") {
     return {
-      speed: 0.012,
-      radiusPulse: 1.13,
-      lineAlpha: 0.55,
-      pointGlow: 0.95,
-      coreGlow: 0.9,
+      speed: 0.011,
+      radiusPulse: 1.12,
+      lineAlpha: 0.52,
+      pointGlow: 0.96,
+      coreGlow: 0.92,
+      ringAlpha: 0.64,
+      scanAlpha: 0.62,
     };
   }
 
   if (mode === "speaking") {
     return {
-      speed: 0.016,
-      radiusPulse: 1.22,
-      lineAlpha: 0.72,
-      pointGlow: 1.15,
+      speed: 0.015,
+      radiusPulse: 1.2,
+      lineAlpha: 0.68,
+      pointGlow: 1.18,
       coreGlow: 1.25,
+      ringAlpha: 0.78,
+      scanAlpha: 0.76,
+    };
+  }
+
+  if (mode === "error") {
+    return {
+      speed: 0.005,
+      radiusPulse: 1.05,
+      lineAlpha: 0.38,
+      pointGlow: 0.85,
+      coreGlow: 0.9,
+      ringAlpha: 0.6,
+      scanAlpha: 0.5,
     };
   }
 
   return {
-    speed: 0.004,
-    radiusPulse: 1.04,
-    lineAlpha: 0.34,
-    pointGlow: 0.65,
-    coreGlow: 0.5,
+    speed: 0.0038,
+    radiusPulse: 1.035,
+    lineAlpha: 0.3,
+    pointGlow: 0.62,
+    coreGlow: 0.55,
+    ringAlpha: 0.36,
+    scanAlpha: 0.24,
   };
 }
 
 function updateState() {
   const target = getTargetState();
-  const audioTarget = Math.min(window.HELIX_AUDIO_LEVEL || 0, 1);
+  const audioTarget = clamp(window.HELIX_AUDIO_LEVEL || 0, 0, 1);
 
   state.speed = lerp(state.speed, target.speed, 0.05);
   state.radiusPulse = lerp(state.radiusPulse, target.radiusPulse, 0.05);
   state.lineAlpha = lerp(state.lineAlpha, target.lineAlpha, 0.05);
   state.pointGlow = lerp(state.pointGlow, target.pointGlow, 0.05);
   state.coreGlow = lerp(state.coreGlow, target.coreGlow, 0.05);
+  state.ringAlpha = lerp(state.ringAlpha, target.ringAlpha, 0.05);
+  state.scanAlpha = lerp(state.scanAlpha, target.scanAlpha, 0.05);
   state.audio = lerp(state.audio, audioTarget, 0.16);
 }
 
-function rotateY(p, angle) {
+function rotateY(point, angle) {
   return {
-    ...p,
-    x: p.x * Math.cos(angle) - p.z * Math.sin(angle),
-    z: p.x * Math.sin(angle) + p.z * Math.cos(angle),
+    ...point,
+    x: point.x * Math.cos(angle) - point.z * Math.sin(angle),
+    z: point.x * Math.sin(angle) + point.z * Math.cos(angle),
   };
 }
 
-function rotateX(p, angle) {
+function rotateX(point, angle) {
   return {
-    ...p,
-    y: p.y * Math.cos(angle) - p.z * Math.sin(angle),
-    z: p.y * Math.sin(angle) + p.z * Math.cos(angle),
+    ...point,
+    y: point.y * Math.cos(angle) - point.z * Math.sin(angle),
+    z: point.y * Math.sin(angle) + point.z * Math.cos(angle),
   };
 }
 
-let rotation = 0;
+function rotateZ(point, angle) {
+  return {
+    ...point,
+    x: point.x * Math.cos(angle) - point.y * Math.sin(angle),
+    y: point.x * Math.sin(angle) + point.y * Math.cos(angle),
+  };
+}
+
+function getModeColor() {
+  const mode = window.HELIX_ORB_MODE;
+
+  if (mode === "processing") {
+    return {
+      primary: "0, 217, 255",
+      secondary: "87, 238, 255",
+      core: "235, 255, 255",
+    };
+  }
+
+  if (mode === "speaking") {
+    return {
+      primary: "87, 238, 255",
+      secondary: "0, 217, 255",
+      core: "235, 255, 255",
+    };
+  }
+
+  if (mode === "listening") {
+    return {
+      primary: "32, 255, 154",
+      secondary: "0, 217, 255",
+      core: "225, 255, 245",
+    };
+  }
+
+  if (mode === "error") {
+    return {
+      primary: "255, 93, 115",
+      secondary: "255, 93, 115",
+      core: "255, 225, 230",
+    };
+  }
+
+  return {
+    primary: "0, 217, 255",
+    secondary: "87, 238, 255",
+    core: "235, 255, 255",
+  };
+}
+
+function drawCircle(radius, alpha, lineWidth = 1, dashed = false) {
+  const colors = getModeColor();
+
+  ctx.save();
+
+  if (dashed) {
+    ctx.setLineDash([14, 12]);
+    ctx.lineDashOffset = -rotation * 450;
+  }
+
+  ctx.beginPath();
+  ctx.arc(center.x, center.y, radius, 0, Math.PI * 2);
+  ctx.strokeStyle = `rgba(${colors.primary}, ${alpha})`;
+  ctx.lineWidth = lineWidth;
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawArcRing(radius, time, speed, alpha, width = 2) {
+  const colors = getModeColor();
+
+  ctx.save();
+  ctx.translate(center.x, center.y);
+  ctx.rotate(time * speed);
+
+  for (let i = 0; i < 5; i += 1) {
+    const start = i * 1.24;
+    const end = start + 0.34 + Math.sin(time + i) * 0.08;
+
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, start, end);
+    ctx.strokeStyle = `rgba(${colors.primary}, ${alpha})`;
+    ctx.lineWidth = width;
+    ctx.shadowBlur = 12;
+    ctx.shadowColor = `rgba(${colors.primary}, 0.6)`;
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
 
 function drawBackgroundGlow(time, pulse) {
+  const colors = getModeColor();
+
   const glow = ctx.createRadialGradient(
     center.x,
     center.y,
-    10,
+    8,
     center.x,
     center.y,
-    265
+    355
   );
 
-  const alpha = 0.16 + state.coreGlow * 0.22 + state.audio * 0.28;
+  const alpha = 0.14 + state.coreGlow * 0.22 + state.audio * 0.28;
 
-  glow.addColorStop(0, `rgba(120, 245, 255, ${alpha})`);
-  glow.addColorStop(0.35, `rgba(0, 160, 255, ${alpha * 0.55})`);
+  glow.addColorStop(0, `rgba(${colors.core}, ${alpha})`);
+  glow.addColorStop(0.28, `rgba(${colors.primary}, ${alpha * 0.58})`);
+  glow.addColorStop(0.58, `rgba(${colors.secondary}, ${alpha * 0.22})`);
   glow.addColorStop(1, "rgba(0, 0, 0, 0)");
 
   ctx.beginPath();
   ctx.fillStyle = glow;
-  ctx.arc(center.x, center.y, 250 * pulse, 0, Math.PI * 2);
+  ctx.arc(center.x, center.y, 340 * pulse, 0, Math.PI * 2);
+  ctx.fill();
+
+  drawCircle(164 * pulse, 0.12 + state.ringAlpha * 0.12, 1);
+  drawCircle(230 * pulse, 0.08 + state.ringAlpha * 0.18, 1.2, true);
+  drawCircle(292 * pulse, 0.06 + state.ringAlpha * 0.14, 1);
+  drawCircle(335 * pulse, 0.035 + state.ringAlpha * 0.08, 1, true);
+
+  drawArcRing(250 * pulse, time, 0.22, 0.16 + state.ringAlpha * 0.22, 2);
+  drawArcRing(315 * pulse, time, -0.17, 0.1 + state.ringAlpha * 0.18, 1.5);
+}
+
+function drawHudTicks(time, pulse) {
+  const colors = getModeColor();
+  const tickRadius = 322 * pulse;
+
+  ctx.save();
+  ctx.translate(center.x, center.y);
+  ctx.rotate(-time * 0.05);
+
+  for (let i = 0; i < 96; i += 1) {
+    const angle = (Math.PI * 2 * i) / 96;
+    const major = i % 8 === 0;
+    const minor = i % 4 === 0;
+
+    const inner = tickRadius - (major ? 18 : minor ? 11 : 6);
+    const outer = tickRadius;
+
+    const alpha = major ? 0.28 : minor ? 0.18 : 0.1;
+
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(angle) * inner, Math.sin(angle) * inner);
+    ctx.lineTo(Math.cos(angle) * outer, Math.sin(angle) * outer);
+    ctx.strokeStyle = `rgba(${colors.primary}, ${alpha * state.ringAlpha})`;
+    ctx.lineWidth = major ? 1.4 : 0.8;
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+function drawScanningBeam(time, pulse) {
+  const colors = getModeColor();
+
+  scanAngle += 0.008 + state.speed * 0.6;
+
+  const radius = 315 * pulse;
+  const beamWidth = Math.PI / 5.5;
+
+  ctx.save();
+  ctx.translate(center.x, center.y);
+
+  const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, radius);
+  gradient.addColorStop(0, `rgba(${colors.primary}, ${0.03 * state.scanAlpha})`);
+  gradient.addColorStop(0.62, `rgba(${colors.primary}, ${0.16 * state.scanAlpha})`);
+  gradient.addColorStop(1, `rgba(${colors.primary}, 0)`);
+
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.arc(0, 0, radius, scanAngle, scanAngle + beamWidth);
+  ctx.closePath();
+  ctx.fillStyle = gradient;
   ctx.fill();
 
   ctx.beginPath();
-  ctx.arc(center.x, center.y, 175 * pulse, 0, Math.PI * 2);
-  ctx.strokeStyle = `rgba(90, 230, 255, ${0.12 + state.coreGlow * 0.12})`;
-  ctx.lineWidth = 1.2 + state.audio * 1.4;
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.arc(center.x, center.y, 205 * pulse, 0, Math.PI * 2);
-  ctx.strokeStyle = `rgba(0, 225, 255, ${0.06 + state.audio * 0.22})`;
+  ctx.moveTo(0, 0);
+  ctx.lineTo(Math.cos(scanAngle) * radius, Math.sin(scanAngle) * radius);
+  ctx.strokeStyle = `rgba(${colors.primary}, ${0.24 * state.scanAlpha})`;
   ctx.lineWidth = 1;
   ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawOrbitParticles(time, pulse) {
+  const colors = getModeColor();
+
+  particles.forEach((particle) => {
+    particle.angle += particle.speed * (1 + state.audio * 2);
+
+    const wave = Math.sin(time * 0.7 + particle.radius * 0.01) * 5;
+    const radius = (particle.radius + wave) * pulse;
+
+    const x = center.x + Math.cos(particle.angle) * radius;
+    const y = center.y + Math.sin(particle.angle) * radius * 0.72;
+
+    ctx.beginPath();
+    ctx.arc(x, y, particle.size + state.audio * 1.2, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(${colors.secondary}, ${particle.alpha * (0.7 + state.ringAlpha)})`;
+    ctx.shadowBlur = 8 + state.audio * 12;
+    ctx.shadowColor = `rgba(${colors.secondary}, 0.8)`;
+    ctx.fill();
+  });
+
+  ctx.shadowBlur = 0;
+}
+
+function projectPoints(time, pulse) {
+  return points.map((point) => {
+    let rotated = rotateY(point, rotation);
+    rotated = rotateX(rotated, Math.sin(rotation * 0.42) * 0.24);
+    rotated = rotateZ(rotated, Math.cos(rotation * 0.24) * 0.08);
+
+    const perspective = 520 / (520 + rotated.z);
+    const nodeBreath = 1 + Math.sin(time * 1.5 + point.offset) * 0.055;
+
+    return {
+      x: center.x + rotated.x * perspective * pulse * nodeBreath,
+      y: center.y + rotated.y * perspective * pulse * nodeBreath,
+      z: rotated.z,
+      size: point.size * perspective,
+      alpha: Math.max(0.22, perspective),
+      glow: point.glow,
+      type: point.type,
+    };
+  });
+}
+
+function drawConnections(projected) {
+  const colors = getModeColor();
+
+  for (let i = 0; i < projected.length; i += 1) {
+    for (let j = i + 1; j < projected.length; j += 1) {
+      const dx = projected[i].x - projected[j].x;
+      const dy = projected[i].y - projected[j].y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+
+      if (dist < 78) {
+        const zBoost = (projected[i].alpha + projected[j].alpha) / 2;
+        const alpha = state.lineAlpha * (1 - dist / 78) * zBoost;
+
+        ctx.beginPath();
+        ctx.moveTo(projected[i].x, projected[i].y);
+        ctx.lineTo(projected[j].x, projected[j].y);
+        ctx.strokeStyle = `rgba(${colors.secondary}, ${alpha})`;
+        ctx.lineWidth = 0.55 + state.audio * 0.85;
+        ctx.stroke();
+      }
+    }
+  }
+}
+
+function drawNodes(projected, time) {
+  const colors = getModeColor();
+
+  projected.forEach((point) => {
+    const flicker = 0.76 + Math.sin(time * 2.3 + point.glow * 10) * 0.34;
+    const isHub = point.type === "hub";
+
+    const pointSize = isHub
+      ? Math.max(2.4, point.size * (3.4 + state.audio * 2.4))
+      : Math.max(1.2, point.size * (1.9 + state.audio * 1.6));
+
+    ctx.beginPath();
+    ctx.arc(point.x, point.y, pointSize, 0, Math.PI * 2);
+
+    ctx.fillStyle = isHub
+      ? `rgba(${colors.core}, ${point.alpha})`
+      : `rgba(205, 250, 255, ${point.alpha * 0.9})`;
+
+    ctx.shadowBlur = isHub
+      ? 18 + state.pointGlow * 18 + state.audio * 26
+      : 7 + state.pointGlow * 13 * flicker + state.audio * 18;
+
+    ctx.shadowColor = isHub
+      ? `rgba(${colors.primary}, 0.95)`
+      : `rgba(${colors.secondary}, 0.8)`;
+
+    ctx.fill();
+  });
+
+  ctx.shadowBlur = 0;
+}
+
+function drawCore(time) {
+  const colors = getModeColor();
+
+  const corePulse =
+    1 +
+    Math.sin(time * 3) * 0.12 +
+    state.audio * 0.55 +
+    (window.HELIX_ORB_MODE === "speaking" ? Math.sin(time * 10) * 0.12 : 0);
+
+  const coreGradient = ctx.createRadialGradient(
+    center.x,
+    center.y,
+    0,
+    center.x,
+    center.y,
+    50 * corePulse
+  );
+
+  coreGradient.addColorStop(0, `rgba(${colors.core}, ${0.94})`);
+  coreGradient.addColorStop(0.25, `rgba(${colors.primary}, ${0.62})`);
+  coreGradient.addColorStop(1, "rgba(0, 0, 0, 0)");
+
+  ctx.beginPath();
+  ctx.arc(center.x, center.y, 54 * corePulse, 0, Math.PI * 2);
+  ctx.fillStyle = coreGradient;
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(center.x, center.y, 11 * corePulse, 0, Math.PI * 2);
+  ctx.fillStyle = `rgba(${colors.core}, ${0.88 + state.coreGlow * 0.1})`;
+  ctx.shadowBlur = 34 + state.coreGlow * 36 + state.audio * 52;
+  ctx.shadowColor = `rgba(${colors.primary}, 0.95)`;
+  ctx.fill();
+
+  ctx.shadowBlur = 0;
+}
+
+function drawStatusGlyphs(time, pulse) {
+  const colors = getModeColor();
+
+  const radius = 356 * pulse;
+  const labels = ["CORE", "VOICE", "MEM", "SYS"];
+
+  ctx.save();
+  ctx.translate(center.x, center.y);
+  ctx.font = "12px Consolas, monospace";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = `rgba(${colors.primary}, ${0.42 * state.ringAlpha})`;
+
+  labels.forEach((label, index) => {
+    const angle = time * 0.04 + index * (Math.PI / 2);
+    const x = Math.cos(angle) * radius;
+    const y = Math.sin(angle) * radius;
+
+    ctx.fillText(label, x, y);
+  });
+
+  ctx.restore();
 }
 
 function draw() {
@@ -154,94 +515,29 @@ function draw() {
 
   const time = Date.now() * 0.003;
 
-  const idleBreathing = Math.sin(time * 1.4) * 0.04;
+  const idleBreathing = Math.sin(time * 1.3) * 0.035;
   const speakWave =
     window.HELIX_ORB_MODE === "speaking"
       ? Math.sin(time * 8.5) * 0.055
       : 0;
 
-  const audioPulse = state.audio * 0.26;
+  const audioPulse = state.audio * 0.24;
 
   const pulse = state.radiusPulse + idleBreathing + speakWave + audioPulse;
 
   rotation += state.speed;
 
   drawBackgroundGlow(time, pulse);
+  drawScanningBeam(time, pulse);
+  drawHudTicks(time, pulse);
+  drawOrbitParticles(time, pulse);
 
-  const projected = points.map((p) => {
-    let r = rotateY(p, rotation);
-    r = rotateX(r, Math.sin(rotation * 0.45) * 0.22);
+  const projected = projectPoints(time, pulse);
 
-    const perspective = 420 / (420 + r.z);
-    const nodeBreath = 1 + Math.sin(time * 1.5 + p.offset) * 0.055;
-
-    return {
-      x: center.x + r.x * perspective * pulse * nodeBreath,
-      y: center.y + r.y * perspective * pulse * nodeBreath,
-      z: r.z,
-      size: p.size * perspective,
-      alpha: Math.max(0.25, perspective),
-      glow: p.glow,
-    };
-  });
-
-  for (let i = 0; i < projected.length; i++) {
-    for (let j = i + 1; j < projected.length; j++) {
-      const dx = projected[i].x - projected[j].x;
-      const dy = projected[i].y - projected[j].y;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-
-      if (dist < 72) {
-        const alpha = state.lineAlpha * (1 - dist / 72);
-
-        ctx.beginPath();
-        ctx.moveTo(projected[i].x, projected[i].y);
-        ctx.lineTo(projected[j].x, projected[j].y);
-        ctx.strokeStyle = `rgba(120, 220, 255, ${alpha})`;
-        ctx.lineWidth = 0.8 + state.audio * 0.9;
-        ctx.stroke();
-      }
-    }
-  }
-
-  projected.forEach((p) => {
-    const flicker = 0.75 + Math.sin(time * 2.3 + p.glow * 10) * 0.35;
-    const pointSize = Math.max(1.4, p.size * (2 + state.audio * 1.8));
-
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, pointSize, 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(205, 250, 255, ${p.alpha * 0.9})`;
-    ctx.shadowBlur = 8 + state.pointGlow * 14 * flicker + state.audio * 18;
-    ctx.shadowColor = "#35eaff";
-    ctx.fill();
-  });
-
-  for (let i = 0; i < projected.length; i += 19) {
-    const p = projected[i];
-    const glowSize = 5 + state.coreGlow * 4 + state.audio * 9;
-
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, glowSize, 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(80, 235, 255, ${0.32 + state.coreGlow * 0.24})`;
-    ctx.shadowBlur = 24 + state.coreGlow * 15 + state.audio * 28;
-    ctx.shadowColor = "#00eaff";
-    ctx.fill();
-  }
-
-  const corePulse =
-    1 +
-    Math.sin(time * 3) * 0.12 +
-    state.audio * 0.55 +
-    (window.HELIX_ORB_MODE === "speaking" ? Math.sin(time * 10) * 0.12 : 0);
-
-  ctx.beginPath();
-  ctx.arc(center.x, center.y, 8 * corePulse, 0, Math.PI * 2);
-  ctx.fillStyle = `rgba(235, 255, 255, ${0.8 + state.coreGlow * 0.18})`;
-  ctx.shadowBlur = 28 + state.coreGlow * 28 + state.audio * 45;
-  ctx.shadowColor = "#00eaff";
-  ctx.fill();
-
-  ctx.shadowBlur = 0;
+  drawConnections(projected);
+  drawNodes(projected, time);
+  drawCore(time);
+  drawStatusGlyphs(time, pulse);
 
   requestAnimationFrame(draw);
 }

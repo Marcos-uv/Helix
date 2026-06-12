@@ -30,7 +30,25 @@ def strip_punctuation_edges(text: str) -> str:
 
 def has_any(text: str, phrases: set[str]) -> bool:
     normalized = normalize_text(text)
-    return any(normalize_text(phrase) in normalized for phrase in phrases)
+
+    for phrase in phrases:
+        normalized_phrase = normalize_text(phrase)
+
+        if not normalized_phrase:
+            continue
+
+        # Frases com espaço podem continuar usando busca simples.
+        if " " in normalized_phrase:
+            if normalized_phrase in normalized:
+                return True
+            continue
+
+        # Palavras isoladas precisam bater como palavra inteira.
+        pattern = rf"(^|\s){re.escape(normalized_phrase)}($|\s)"
+        if re.search(pattern, normalized):
+            return True
+
+    return False
 
 
 def is_short_message(text: str, max_words: int = 8) -> bool:
@@ -236,6 +254,27 @@ SHORT_SWEAR_REACTIONS = {
     "puta merda",
 }
 
+DRAMATIC_PROJECT_PHRASES = {
+    "esse projeto ainda vai me matar",
+    "esse projeto vai me matar",
+    "esse projeto vai acabar comigo",
+    "esse projeto ainda vai acabar comigo",
+    "isso ainda vai me matar",
+    "isso vai me matar",
+    "isso vai acabar comigo",
+    "esse bug vai me matar",
+    "esse erro vai me matar",
+    "esse backend vai me matar",
+    "vou morrer mexendo nisso",
+    "vou morrer fazendo isso",
+    "vou morrer nesse projeto",
+    "isso vai me enlouquecer",
+    "essa porra vai me enlouquecer",
+    "esse projeto vai me enlouquecer",
+    "esse erro vai me enlouquecer",
+    "esse bug vai me enlouquecer",
+}
+
 
 # ============================================================
 # RESPOSTAS REFLEXAS
@@ -261,6 +300,16 @@ def get_reflex_response(
 
     # Reflexo é para interação social curta, não para pergunta complexa.
     short = is_short_message(text, max_words=10)
+
+   # exagero dramático casual sobre projeto/bug/erro
+    if has_any(compact, DRAMATIC_PROJECT_PHRASES):
+        return choice([
+            "Matar não, mas vai deixar umas cicatrizes emocionais em formato de traceback. Pelo menos agora o caos está versionado.",
+            "Morrer não. No máximo envelhecer três meses em uma tarde e ganhar um relacionamento complicado com logs.",
+            "Enlouquecer é forte. Vamos chamar de imersão não autorizada em arquitetura experimental. Parece menos caso clínico e mais commit ruim.",
+            "Ainda não vai te matar. Mas o projeto claramente está fazendo speedrun de desgaste emocional com banco de dados.",
+            "Matar seria exagero. Mas deixar você encarando o VS Code como quem encara uma entidade antiga? Aí já está em produção.",
+        ])
 
     # "meu amigo vai testar você"
     if has_any(compact, FRIEND_TEST_PHRASES):
