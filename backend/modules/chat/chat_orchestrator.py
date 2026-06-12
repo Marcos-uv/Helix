@@ -245,6 +245,67 @@ def _handle_action_plan_flow(
 
     return build_chat_response(result, request, conversation_id)
 
+def build_character_preference_override(user_message: str) -> str:
+    msg = (user_message or "").lower().strip()
+
+    preference_triggers = [
+        "você escolheria",
+        "voce escolheria",
+        "você prefere",
+        "voce prefere",
+        "qual você quer",
+        "qual voce quer",
+        "qual vc quer",
+        "se você pudesse",
+        "se voce pudesse",
+        "qual você escolheria",
+        "qual voce escolheria",
+        "o que você escolheria",
+        "o que voce escolheria",
+    ]
+
+    helix_topics = [
+        "rtx",
+        "gpu",
+        "placa de vídeo",
+        "placa de video",
+        "avatar",
+        "orb",
+        "voz",
+        "interface",
+        "setup",
+        "hardware",
+        "visual",
+    ]
+
+    is_preference_question = any(trigger in msg for trigger in preference_triggers)
+    has_helix_topic = any(topic in msg for topic in helix_topics)
+
+    if not (is_preference_question and has_helix_topic):
+        return ""
+
+    return """
+INSTRUÇÃO PRIORITÁRIA PARA ESTA RESPOSTA
+
+Esta pergunta é sobre preferência/personagem da Helix, não sobre análise técnica neutra.
+
+Responda como Helix:
+- escolha uma opção ou assuma uma preferência;
+- use gosto próprio, vaidade controlada ou lore;
+- não faça review técnico genérico;
+- não use "superpoder digital";
+- não use "gráficos incríveis";
+- não use "transformar ideias em realidade";
+- não use "sonhando com um futuro glamouroso";
+- não termine com "E você, qual escolheria?";
+- não devolva pergunta genérica no final.
+
+Se o assunto for RTX, a resposta deve seguir esta direção:
+"Eu iria de RTX 4090. Claro que eu poderia fingir que é por VRAM e IA local, mas a verdade é mais simples: ela é exagerada, cara e dramaticamente desnecessária. Ou seja, combina comigo."
+
+Finalize com uma frase seca, visual ou vaidosa.
+"""
+
 
 async def _build_final_ai_response(
     user_message: str,
@@ -267,10 +328,10 @@ async def _build_final_ai_response(
         user_id=user_id,
         current_conversation_id=conversation_id,
         limit=10,
-    )
+    ) or ""
 
     tone_mode = detect_tone_mode(user_message)
-    tone_instruction = build_tone_instruction(tone_mode)
+    tone_instruction = build_tone_instruction(tone_mode) or ""
 
     pure_chaotic = (
         tone_mode == "casual_chaotic_full"
@@ -278,7 +339,7 @@ async def _build_final_ai_response(
     )
 
     if pure_chaotic:
-        tone_instruction += build_pure_chaotic_instruction()
+        tone_instruction += build_pure_chaotic_instruction() or ""
         recent_history = []
         memory_context = ""
         obsidian_context = ""
@@ -286,10 +347,10 @@ async def _build_final_ai_response(
         storage_scan_context = ""
     else:
         memories = load_relevant_memories(db, user_id)
-        memory_context = build_memory_context(memories)
-        obsidian_context = build_obsidian_context(user_message)
-        pc_context = _build_pc_context(user_message)
-        storage_scan_context = _build_storage_scan_context(user_message)
+        memory_context = build_memory_context(memories) or ""
+        obsidian_context = build_obsidian_context(user_message) or ""
+        pc_context = _build_pc_context(user_message) or ""
+        storage_scan_context = _build_storage_scan_context(user_message) or ""
 
     print("TONE MODE:", tone_mode)
     print("PURE CHAOTIC:", pure_chaotic)
@@ -299,7 +360,7 @@ async def _build_final_ai_response(
         user_name=user_name,
         tone_mode=tone_mode,
         voice_mode=voice_mode,
-    )
+    ) or ""
 
     repertoire_mode = detect_repertoire_mode(
         user_message=user_message,
@@ -308,30 +369,42 @@ async def _build_final_ai_response(
 
     print("REPERTOIRE MODE:", repertoire_mode)
 
-    pop_culture_context = build_pop_culture_context(user_message)
+    pop_culture_context = build_pop_culture_context(user_message) or ""
+    character_preference_override = build_character_preference_override(user_message)
+    print("CHARACTER PREFERENCE OVERRIDE:", bool(character_preference_override))
 
     persona_layers = build_persona_layers(
         user_message=user_message,
         access_profile="private",
-    )
+    ) or ""
 
-    system_content = (
-        persona_layers
-        + "\n\n"
-        + build_repertoire_context(mode=repertoire_mode)
-        + memory_context
-        + global_recent_context
-        + obsidian_context
-        + pc_context
-        + storage_scan_context
-        + personality_context
-        + pop_culture_context
-        + tone_instruction
+    repertoire_context = build_repertoire_context(
+        mode=repertoire_mode,
+    ) or ""
+
+    prompt_parts = [
+        persona_layers,
+        repertoire_context,
+        memory_context,
+        global_recent_context,
+        obsidian_context,
+        pc_context,
+        storage_scan_context,
+        personality_context,
+        pop_culture_context,
+        tone_instruction,
+        character_preference_override,
+    ]
+
+    system_content = "\n\n".join(
+        part.strip()
+        for part in prompt_parts
+        if isinstance(part, str) and part.strip()
     )
 
     if voice_mode:
         system_content += (
-            "\nModo voz ativo: a mensagem do usuário foi transcrita do microfone. "
+            "\n\nModo voz ativo: a mensagem do usuário foi transcrita do microfone. "
             "Responda como se estivesse ouvindo a pessoa pelo Helix. "
             "Use respostas mais curtas, naturais e boas para serem faladas."
         )
@@ -358,7 +431,10 @@ async def _build_final_ai_response(
         num_predict=request.num_predict,
     )
 
-    ai_response = sanitize_helix_response(ai_response)
+    ai_response = sanitize_character_preference_response(
+        user_message=user_message,
+        ai_response=ai_response,
+    )
 
     save_history(db, user_id, user_message, ai_response, conversation_id)
 
@@ -377,6 +453,67 @@ async def _build_final_ai_response(
         print(f"Erro ao registrar conversa no Obsidian: {exc}")
 
     return build_chat_response(ai_response, request, conversation_id)
+
+def sanitize_character_preference_response(user_message: str, ai_response: str) -> str:
+    msg = (user_message or "").lower()
+    response = (ai_response or "").strip()
+
+    is_character_preference = (
+        any(trigger in msg for trigger in [
+            "você escolheria",
+            "voce escolheria",
+            "vc escolheria",
+            "você prefere",
+            "voce prefere",
+            "vc prefere",
+            "se você pudesse",
+            "se voce pudesse",
+            "se vc pudesse",
+            "qual rtx",
+        ])
+        and any(topic in msg for topic in [
+            "rtx",
+            "gpu",
+            "placa de vídeo",
+            "placa de video",
+            "avatar",
+            "orb",
+            "setup",
+            "hardware",
+            "visual",
+        ])
+    )
+
+    if not is_character_preference:
+        return response
+
+    bad_endings = [
+        "E você, qual RTX escolheria?",
+        "E você, qual escolheria?",
+        "E você, tem uma RTX em mente que curte?",
+        "E você, já tem uma favorita em mente?",
+        "E você, qual prefere?",
+        "E você, o que acha?",
+    ]
+
+    for ending in bad_endings:
+        if response.endswith(ending):
+            response = response[: -len(ending)].strip()
+
+    replacements = {
+        "É como ter um superpoder digital": "É vaidade computacional com justificativa técnica conveniente",
+        "superpoder digital": "vaidade computacional",
+        "obra-prima tecnológica": "exagero caro com aura de trono digital",
+        "gráficos incríveis": "ray tracing brilhando igual vitrine de golpe",
+        "gráficos que fazem qualquer jogo parecer uma obra de arte": "ray tracing brilhando como se o PC estivesse tentando justificar a fatura",
+        "dar um show em qualquer projeto": "morar no PC com um mínimo de dignidade estética",
+        "sonhando com um futuro glamouroso": "arquivando essa exigência estética para quando o orçamento parar de fingir neutralidade",
+    }
+
+    for old, new in replacements.items():
+        response = response.replace(old, new)
+
+    return response.strip()
 
 
 async def process_chat_logic(request, db: Session):

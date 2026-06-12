@@ -43,18 +43,45 @@ def social_finding_already_exists(
 def save_social_web_finding(
     db: Session,
     user_message: str,
-    category: str,
-    generated_query: str,
-    response: str,
+    category: str | None = None,
+    generated_query: str | None = None,
+    response: str | None = None,
+    query: str | None = None,
+    topic: str | None = None,
+    web_result: str | None = None,
 ) -> bool:
     """
     Salva um achado social web no PostgreSQL.
+
+    Compatível com chamadas antigas:
+    - category
+    - generated_query
+    - response
+
+    E chamadas novas:
+    - topic
+    - query
+    - web_result
+    - response
 
     Retorna:
     - True se salvou.
     - False se era duplicado ou se deu erro.
     """
     try:
+        category = (category or topic or "general").strip()
+        generated_query = (generated_query or query or "").strip()
+        response = (response or web_result or "").strip()
+        user_message = (user_message or "").strip()
+
+        if not generated_query:
+            print("Achado social web não salvo: query vazia.")
+            return False
+
+        if not response:
+            print("Achado social web não salvo: resposta vazia.")
+            return False
+
         if social_finding_already_exists(
             db=db,
             category=category,
@@ -86,7 +113,6 @@ def save_social_web_finding(
         print(f"Erro ao salvar achado social web: {exc}")
         db.rollback()
         return False
-
 
 def list_recent_social_web_findings(
     db: Session,

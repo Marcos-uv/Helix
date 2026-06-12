@@ -1,19 +1,21 @@
 # Auditoria de lógica Python
 
-Gerado em: 2026-06-06 20:58:46
+Gerado em: 2026-06-08 19:24:29
 
 ## Resumo rápido
 
 - Arquivos Python: 154
 - Erros de sintaxe: 0
 - Funções grandes: 58
-- Funções muito grandes: 16
+- Funções muito grandes: 17
 - Classes grandes: 0
 - Classes muito grandes: 0
-- TODO/FIXME/HACK: 40
+- TODO/FIXME/HACK: 45
 
 ## Top arquivos para revisar
 
+- `backend\modules\persona_engine\prompt_layers.py` | risco 15 | 1052 linhas
+  - TODO/FIXME/HACK encontrados: 6
 - `scripts\audit_project.py` | risco 15 | 682 linhas
   - Função muito grande: `build_report` linha 406 (229 linhas)
   - Função grande: `analyze_python_file` linha 180 (139 linhas)
@@ -24,10 +26,10 @@ Gerado em: 2026-06-06 20:58:46
   - Função grande: `build_simple_action_plan` linha 9 (518 linhas)
   - Função grande: `execute_action_plan` linha 529 (109 linhas)
   - TODO/FIXME/HACK encontrados: 2
-- `backend\modules\chat\chat_orchestrator.py` | risco 13 | 580 linhas
-  - Função muito grande: `process_chat_logic` linha 398 (183 linhas)
-  - Função grande: `_build_final_ai_response` linha 248 (148 linhas)
-  - Função grande: `process_chat_logic` linha 398 (183 linhas)
+- `backend\modules\chat\chat_orchestrator.py` | risco 13 | 590 linhas
+  - Função muito grande: `process_chat_logic` linha 382 (209 linhas)
+  - Função grande: `_build_final_ai_response` linha 249 (131 linhas)
+  - Função grande: `process_chat_logic` linha 382 (209 linhas)
 - `backend\modules\system\deep_storage_scanner.py` | risco 12 | 401 linhas
   - Função muito grande: `scan_full_drive_exhaustive` linha 13 (180 linhas)
   - Função muito grande: `scan_specific_folder_audit` linha 195 (207 linhas)
@@ -43,6 +45,10 @@ Gerado em: 2026-06-06 20:58:46
 - `backend\core\memory_service.py` | risco 11 | 597 linhas
   - Função muito grande: `classify_memory` linha 94 (179 linhas)
   - Função grande: `classify_memory` linha 94 (179 linhas)
+- `backend\services\social_response_service.py` | risco 11 | 544 linhas
+  - Função muito grande: `get_reflex_response` linha 283 (153 linhas)
+  - Função grande: `get_reflex_response` linha 283 (153 linhas)
+  - TODO/FIXME/HACK encontrados: 2
 - `backend\services\pop_culture_service.py` | risco 8 | 388 linhas
   - Função muito grande: `is_pop_culture_question` linha 4 (160 linhas)
   - Função grande: `is_pop_culture_question` linha 4 (160 linhas)
@@ -76,12 +82,6 @@ Gerado em: 2026-06-06 20:58:46
 - `backend\core\local_command_parser.py` | risco 6 | 228 linhas
   - Função muito grande: `parse_local_command` linha 4 (225 linhas)
   - Função grande: `parse_local_command` linha 4 (225 linhas)
-- `backend\modules\system\storage_audit.py` | risco 6 | 212 linhas
-  - Função muito grande: `evaluate_storage_audit` linha 9 (157 linhas)
-  - Função grande: `evaluate_storage_audit` linha 9 (157 linhas)
-- `backend\modules\system\pc_checkup.py` | risco 6 | 207 linhas
-  - Função muito grande: `run_automatic_pc_checkup` linha 9 (199 linhas)
-  - Função grande: `run_automatic_pc_checkup` linha 9 (199 linhas)
 
 ## Erros de sintaxe
 

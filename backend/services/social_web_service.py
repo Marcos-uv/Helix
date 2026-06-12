@@ -105,8 +105,16 @@ def classify_social_web_topic(message: str) -> str:
     return "random"
 
 
-def build_social_web_query(message: str) -> str:
-    topic = classify_social_web_topic(message)
+def build_social_web_query(
+    message: str,
+    topic: str | None = None,
+) -> str:
+    message = (message or "").strip()
+
+    if topic is None:
+        topic = classify_social_web_topic(message)
+
+    topic = (topic or "").strip()
 
     if topic == "helix":
         return (
@@ -154,12 +162,15 @@ def build_social_web_query(message: str) -> str:
         "ciência jogos internet 2026"
     )
 
-
 def build_social_web_result_context(
     user_message: str,
     web_result: str,
+    topic: str | None = None,
 ) -> str:
-    topic = classify_social_web_topic(user_message)
+    if topic is None:
+        topic = classify_social_web_topic(user_message)
+
+    topic = (topic or "").strip()
 
     tone_instruction = build_social_tone_instruction(topic)
     opening_instruction = build_social_opening_instruction(topic)

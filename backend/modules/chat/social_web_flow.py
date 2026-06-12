@@ -121,6 +121,39 @@ async def handle_pop_culture_web_flow(
 
     return build_chat_response(result, request, conversation_id)
 
+def is_explicit_social_web_request(message: str) -> bool:
+    text = (message or "").lower().strip()
+
+    triggers = [
+        "me puxa um assunto",
+        "puxa um assunto",
+        "puxe um assunto",
+        "me traz um assunto",
+        "me traga um assunto",
+        "me fala uma novidade",
+        "me fale uma novidade",
+        "pesquisa algo",
+        "pesquise algo",
+        "procura algo",
+        "procure algo",
+        "pesquisa sobre",
+        "pesquise sobre",
+        "procura sobre",
+        "procure sobre",
+        "o que está em alta",
+        "o que esta em alta",
+        "o que tá em alta",
+        "o que ta em alta",
+        "novidades sobre",
+        "notícias sobre",
+        "noticias sobre",
+        "algo recente sobre",
+        "coisas recentes sobre",
+        "me atualiza sobre",
+        "me atualize sobre",
+    ]
+
+    return any(trigger in text for trigger in triggers)
 
 async def handle_social_web_flow(
     user_message: str,
@@ -129,6 +162,10 @@ async def handle_social_web_flow(
     user_id: int,
     conversation_id: int | None = None,
 ) -> dict | None:
+    
+    if not is_explicit_social_web_request(user_message):
+        return None
+
     if not is_social_web_question(user_message):
         return None
 
@@ -152,11 +189,16 @@ async def handle_social_web_flow(
 
             return build_chat_response(result, request, conversation_id)
 
-    strategy = decide_social_finding_strategy(
-        db=db,
-        message=user_message,
-        force_new=force_new,
-    )
+    if force_new:
+        strategy = {
+            "should_save": True,
+            "reason": "Pesquisa nova forçada pelo usuário.",
+        }
+    else:
+        strategy = decide_social_finding_strategy(
+            db=db,
+            message=user_message,
+        )
 
     topic = classify_social_web_topic(user_message)
     query = build_social_web_query(user_message, topic=topic)
