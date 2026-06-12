@@ -8,7 +8,7 @@ class ChatRequest(BaseModel):
     conversation_id: int | None = None
 
     provider: str = "auto"
-    model: str = "gpt-4o-mini"
+    model: str = "gpt-5-mini"
 
     temperature: float = Field(default=0.8, ge=0, le=2)
     top_p: float = Field(default=0.9, ge=0, le=1)
