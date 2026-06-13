@@ -80,6 +80,14 @@ from backend.modules.chat.temporal_history import (
 )
 from backend.modules.chat.web_flow import handle_web_flow
 
+from backend.core.runtime_state import get_runtime_state
+from backend.modules.runtime.public_safety import (
+    COMMAND_BLOCK_RESPONSE,
+    LOCAL_ACTION_BLOCK_RESPONSE,
+    is_local_action_request,
+    is_runtime_mode_request,
+)
+
 
 def _safe_log_event(
     event: str,
@@ -115,6 +123,39 @@ def _build_dangerous_command_response(
     save_history(db, user_id, user_message, result, conversation_id)
 
     return build_chat_response(result, request, conversation_id)
+
+
+def _build_runtime_block_response(
+    result: str,
+    request,
+    conversation_id: int | None = None,
+    access_profile: str | None = None,
+    muted: bool | None = None,
+    reason: str | None = None,
+) -> dict:
+    """
+    Resposta bloqueada por runtime/public safety.
+
+    Importante:
+    - Não passa pela IA.
+    - Não executa comando.
+    - Não revela detalhes internos como terminal/admin/backend.
+    """
+    response = build_chat_response(result, request, conversation_id)
+
+    if isinstance(response, dict):
+        response["blocked"] = True
+
+        if access_profile is not None:
+            response["access_profile"] = access_profile
+
+        if muted is not None:
+            response["muted"] = muted
+
+        if reason:
+            response["reason"] = reason
+
+    return response
 
 
 def _should_check_app_registry(
@@ -245,6 +286,7 @@ def _handle_action_plan_flow(
 
     return build_chat_response(result, request, conversation_id)
 
+
 def build_character_preference_override(user_message: str) -> str:
     msg = (user_message or "").lower().strip()
 
@@ -373,9 +415,46 @@ async def _build_final_ai_response(
     character_preference_override = build_character_preference_override(user_message)
     print("CHARACTER PREFERENCE OVERRIDE:", bool(character_preference_override))
 
+    runtime_state = get_runtime_state()
+
+    print("RUNTIME ACCESS PROFILE:", runtime_state.access_profile)
+    print("RUNTIME MUTED:", runtime_state.muted)
+
+    # Fallback de segurança.
+    # A trava principal fica no process_chat_logic(), antes dos fluxos de comando.
+    if runtime_state.muted:
+        return _build_runtime_block_response(
+            result="",
+            request=request,
+            conversation_id=conversation_id,
+            access_profile=runtime_state.access_profile,
+            muted=True,
+            reason="helix_muted",
+        )
+
+    if is_runtime_mode_request(user_message):
+        return _build_runtime_block_response(
+            result=COMMAND_BLOCK_RESPONSE,
+            request=request,
+            conversation_id=conversation_id,
+            access_profile=runtime_state.access_profile,
+            muted=runtime_state.muted,
+            reason="runtime_mode_request_blocked_from_chat",
+        )
+
+    if runtime_state.access_profile == "public" and is_local_action_request(user_message):
+        return _build_runtime_block_response(
+            result=LOCAL_ACTION_BLOCK_RESPONSE,
+            request=request,
+            conversation_id=conversation_id,
+            access_profile=runtime_state.access_profile,
+            muted=runtime_state.muted,
+            reason="local_action_blocked_in_public_mode",
+        )
+
     persona_layers = build_persona_layers(
         user_message=user_message,
-        access_profile="private",
+        access_profile=runtime_state.access_profile,
     ) or ""
 
     repertoire_context = build_repertoire_context(
@@ -453,6 +532,7 @@ async def _build_final_ai_response(
         print(f"Erro ao registrar conversa no Obsidian: {exc}")
 
     return build_chat_response(ai_response, request, conversation_id)
+
 
 def sanitize_character_preference_response(user_message: str, ai_response: str) -> str:
     msg = (user_message or "").lower()
@@ -535,6 +615,48 @@ async def process_chat_logic(request, db: Session):
 
     if not user_message:
         return build_chat_response("você não escreveu nada", request, conversation_id)
+
+    # -------------------------------------------------------------------------
+    # Runtime / public safety gate
+    #
+    # Esta trava precisa ficar aqui, no começo do fluxo.
+    # Se ficar só dentro de _build_final_ai_response(), comandos podem passar
+    # antes por app_registry, action_plan, web_flow, obsidian_note etc.
+    # -------------------------------------------------------------------------
+    runtime_state = get_runtime_state()
+
+    print("RUNTIME ACCESS PROFILE:", runtime_state.access_profile)
+    print("RUNTIME MUTED:", runtime_state.muted)
+
+    if runtime_state.muted:
+        return _build_runtime_block_response(
+            result="",
+            request=request,
+            conversation_id=conversation_id,
+            access_profile=runtime_state.access_profile,
+            muted=True,
+            reason="helix_muted",
+        )
+
+    if is_runtime_mode_request(user_message):
+        return _build_runtime_block_response(
+            result=COMMAND_BLOCK_RESPONSE,
+            request=request,
+            conversation_id=conversation_id,
+            access_profile=runtime_state.access_profile,
+            muted=runtime_state.muted,
+            reason="runtime_mode_request_blocked_from_chat",
+        )
+
+    if runtime_state.access_profile == "public" and is_local_action_request(user_message):
+        return _build_runtime_block_response(
+            result=LOCAL_ACTION_BLOCK_RESPONSE,
+            request=request,
+            conversation_id=conversation_id,
+            access_profile=runtime_state.access_profile,
+            muted=runtime_state.muted,
+            reason="local_action_blocked_in_public_mode",
+        )
 
     # Respostas reflexas sociais curtas devem acontecer cedo,
     # antes de fluxos de web, projeto, comandos ou LLM.
