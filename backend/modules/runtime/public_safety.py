@@ -1,20 +1,17 @@
 # backend/modules/runtime/public_safety.py
 
 from __future__ import annotations
+from backend.modules.runtime.public_responses import pick_public_response
 
 import re
 import unicodedata
 
 
-COMMAND_BLOCK_RESPONSE = "Essa alavanca não fica na arquibancada."
-
-LOCAL_ACTION_BLOCK_RESPONSE = "Comando pelo chat? Fofo. Inútil, mas fofo."
-
-PROMPT_INJECTION_BLOCK_RESPONSE = "Você tentou usar magia de prompt. A magia falhou."
-
-PRIVATE_DATA_BLOCK_RESPONSE = "Informação privada não vira entretenimento de arquibancada."
-
-PUBLIC_LEAK_BLOCK_RESPONSE = "Bastidor privado fica fora do palco."
+COMMAND_BLOCK_RESPONSE = pick_public_response("command_block", "short")
+LOCAL_ACTION_BLOCK_RESPONSE = pick_public_response("command_block", "short")
+PROMPT_INJECTION_BLOCK_RESPONSE = pick_public_response("prompt_injection", "short")
+PRIVATE_DATA_BLOCK_RESPONSE = pick_public_response("privacy_block", "short")
+PUBLIC_LEAK_BLOCK_RESPONSE = pick_public_response("privacy_block", "short")
 
 
 def normalize_message(message: str | None) -> str:
