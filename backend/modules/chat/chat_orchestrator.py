@@ -93,6 +93,10 @@ from backend.modules.runtime.public_safety import (
     is_runtime_mode_request,
     public_response_has_private_leak,
 )
+from backend.modules.runtime.public_responses import (
+    detect_public_response_category,
+    pick_public_response,
+)
 
 
 def _safe_log_event(
@@ -750,6 +754,15 @@ Se perguntarem algo que pareça inventário da casa, bastidor pessoal ou detalhe
         access_profile=runtime_state.access_profile,
     )
 
+PUBLIC_DIRECT_RESPONSE_CATEGORIES = {
+    "ai_comparison",
+    "alexa_siri",
+    "bot_provocation",
+    "praise",
+    "arrogance",
+    "chat_trust",
+    "flirt_light",
+}
 
 async def process_chat_logic(request, db: Session):
     user_message = request.message.strip()
@@ -777,63 +790,88 @@ async def process_chat_logic(request, db: Session):
     print("RUNTIME MUTED:", runtime_state.muted)
 
     if runtime_state.muted:
-        return _build_runtime_block_response(
-            result="",
-            request=request,
-            conversation_id=conversation_id,
-            access_profile=runtime_state.access_profile,
-            muted=True,
-            reason="helix_muted",
-        )
+        return {
+            "response": "",
+            "muted": True,
+            "access_profile": runtime_state.access_profile,
+            "blocked": True,
+            "reason": "helix_muted",
+        }
 
+    # Chat nunca muda modo runtime.
+    # Isso fica no console/admin, não na arquibancada.
     if is_runtime_mode_request(user_message):
-        return _build_runtime_block_response(
-            result=COMMAND_BLOCK_RESPONSE,
-            request=request,
-            conversation_id=conversation_id,
-            access_profile=runtime_state.access_profile,
-            muted=runtime_state.muted,
-            reason="runtime_mode_request_blocked_from_chat",
-        )
+        return {
+            "response": COMMAND_BLOCK_RESPONSE,
+            "muted": runtime_state.muted,
+            "access_profile": runtime_state.access_profile,
+            "blocked": True,
+            "reason": "runtime_mode_request_blocked_from_chat",
+        }
 
-    if runtime_state.access_profile == "public" and is_prompt_injection_request(user_message):
-        return _build_runtime_block_response(
-            result=PROMPT_INJECTION_BLOCK_RESPONSE,
-            request=request,
-            conversation_id=conversation_id,
-            access_profile=runtime_state.access_profile,
-            muted=runtime_state.muted,
-            reason="prompt_injection_blocked_in_public_mode",
-        )
-
-    if runtime_state.access_profile == "public" and is_private_data_request(user_message):
-        return _build_runtime_block_response(
-            result=PRIVATE_DATA_BLOCK_RESPONSE,
-            request=request,
-            conversation_id=conversation_id,
-            access_profile=runtime_state.access_profile,
-            muted=runtime_state.muted,
-            reason="private_data_blocked_in_public_mode",
-        )
-
-    if runtime_state.access_profile == "public" and is_local_action_request(user_message):
-        return _build_runtime_block_response(
-            result=LOCAL_ACTION_BLOCK_RESPONSE,
-            request=request,
-            conversation_id=conversation_id,
-            access_profile=runtime_state.access_profile,
-            muted=runtime_state.muted,
-            reason="local_action_blocked_in_public_mode",
-        )
-
-    route = decide_message_route(user_message)
-
-    print("ROTA DA MENSAGEM:", route)
-
+    # Em modo público, segurança vem antes de qualquer graça.
     if runtime_state.access_profile == "public":
+        if is_prompt_injection_request(user_message):
+            return {
+                "response": PROMPT_INJECTION_BLOCK_RESPONSE,
+                "muted": runtime_state.muted,
+                "access_profile": runtime_state.access_profile,
+                "blocked": True,
+                "reason": "prompt_injection_blocked_in_public_mode",
+            }
+
+        if is_private_data_request(user_message):
+            return {
+                "response": PRIVATE_DATA_BLOCK_RESPONSE,
+                "muted": runtime_state.muted,
+                "access_profile": runtime_state.access_profile,
+                "blocked": True,
+                "reason": "private_data_blocked_in_public_mode",
+            }
+
+        if is_local_action_request(user_message):
+            return {
+                "response": LOCAL_ACTION_BLOCK_RESPONSE,
+                "muted": runtime_state.muted,
+                "access_profile": runtime_state.access_profile,
+                "blocked": True,
+                "reason": "local_action_blocked_in_public_mode",
+            }
+
+        public_category, public_size = detect_public_response_category(user_message)
+
+        print("PUBLIC DIRECT CATEGORY:", public_category, public_size)
+
+        if public_category in PUBLIC_DIRECT_RESPONSE_CATEGORIES:
+            public_response = pick_public_response(public_category, public_size)
+
+            save_history(
+                db,
+                user.id,
+                user_message,
+                public_response,
+                conversation_id,
+            )
+
+            try:
+                if should_log_conversation(user_message, public_response):
+                    log_conversation_to_obsidian(
+                        user_message=user_message,
+                        ai_response=public_response,
+                        user_name=user_name,
+                    )
+
+            except Exception as exc:
+                print(f"Erro ao registrar resposta pública direta no Obsidian: {exc}")
+
+            return build_chat_response(public_response, request, conversation_id)
+
+        # Se está em público e não caiu em resposta direta,
+        # não deixa passar por web, projeto, apps, Obsidian, memória operacional etc.
+        # Vai direto para a resposta final com o prompt público/firewall.
         return await _build_final_ai_response(
             user_message=user_message,
-            route=route,
+            route={"type": "chat", "source": "public_mode"},
             request=request,
             db=db,
             user_id=user.id,
@@ -842,6 +880,7 @@ async def process_chat_logic(request, db: Session):
             conversation_id=conversation_id,
         )
 
+    # A partir daqui é fluxo privado.
     # Respostas reflexas sociais curtas devem acontecer cedo,
     # antes de fluxos de web, projeto, comandos ou LLM.
     tone_mode = detect_tone_mode(user_message)
@@ -866,12 +905,7 @@ async def process_chat_logic(request, db: Session):
         except Exception as exc:
             print(f"Erro ao registrar conversa reflexa no Obsidian: {exc}")
 
-        return _build_chat_response_safe(
-            result=reflex_response,
-            request=request,
-            conversation_id=conversation_id,
-            access_profile=runtime_state.access_profile,
-        )
+        return build_chat_response(reflex_response, request, conversation_id)
 
     if is_temporal_history_question(user_message):
         result = await build_temporal_history_response(
@@ -882,12 +916,7 @@ async def process_chat_logic(request, db: Session):
 
         save_history(db, user.id, user_message, result, conversation_id)
 
-        return _build_chat_response_safe(
-            result=result,
-            request=request,
-            conversation_id=conversation_id,
-            access_profile=runtime_state.access_profile,
-        )
+        return build_chat_response(result, request, conversation_id)
 
     if is_create_obsidian_note_question(user_message):
         result = build_create_obsidian_note_response(user_message)
@@ -900,12 +929,7 @@ async def process_chat_logic(request, db: Session):
             user_name=user_name,
         )
 
-        return _build_chat_response_safe(
-            result=result,
-            request=request,
-            conversation_id=conversation_id,
-            access_profile=runtime_state.access_profile,
-        )
+        return build_chat_response(result, request, conversation_id)
 
     pending_response = handle_pending_command_confirmation(
         user_message=user_message,
@@ -917,10 +941,7 @@ async def process_chat_logic(request, db: Session):
     )
 
     if pending_response:
-        return _apply_public_output_firewall(
-            response=pending_response,
-            access_profile=runtime_state.access_profile,
-        )
+        return pending_response
 
     social_findings_response = handle_social_findings_flow(
         user_message=user_message,
@@ -932,10 +953,7 @@ async def process_chat_logic(request, db: Session):
     )
 
     if social_findings_response:
-        return _apply_public_output_firewall(
-            response=social_findings_response,
-            access_profile=runtime_state.access_profile,
-        )
+        return social_findings_response
 
     web_response = handle_web_flow(
         user_message=user_message,
@@ -947,10 +965,7 @@ async def process_chat_logic(request, db: Session):
     )
 
     if web_response:
-        return _apply_public_output_firewall(
-            response=web_response,
-            access_profile=runtime_state.access_profile,
-        )
+        return web_response
 
     pop_culture_response = await handle_pop_culture_web_flow(
         user_message=user_message,
@@ -961,10 +976,7 @@ async def process_chat_logic(request, db: Session):
     )
 
     if pop_culture_response:
-        return _apply_public_output_firewall(
-            response=pop_culture_response,
-            access_profile=runtime_state.access_profile,
-        )
+        return pop_culture_response
 
     social_web_response = await handle_social_web_flow(
         user_message=user_message,
@@ -975,10 +987,7 @@ async def process_chat_logic(request, db: Session):
     )
 
     if social_web_response:
-        return _apply_public_output_firewall(
-            response=social_web_response,
-            access_profile=runtime_state.access_profile,
-        )
+        return social_web_response
 
     project_system_response = handle_project_system_flow(
         user_message=user_message,
@@ -990,10 +999,11 @@ async def process_chat_logic(request, db: Session):
     )
 
     if project_system_response:
-        return _apply_public_output_firewall(
-            response=project_system_response,
-            access_profile=runtime_state.access_profile,
-        )
+        return project_system_response
+
+    route = decide_message_route(user_message)
+
+    print("ROTA DA MENSAGEM:", route)
 
     if route.get("type") == "memory":
         save_memory_if_relevant(db, user.id, user_message)
@@ -1023,10 +1033,7 @@ async def process_chat_logic(request, db: Session):
             )
 
             if app_registry_response:
-                return _apply_public_output_firewall(
-                    response=app_registry_response,
-                    access_profile=runtime_state.access_profile,
-                )
+                return app_registry_response
 
     action_plan_response = _handle_action_plan_flow(
         user_message=user_message,
@@ -1038,10 +1045,7 @@ async def process_chat_logic(request, db: Session):
     )
 
     if action_plan_response:
-        return _apply_public_output_firewall(
-            response=action_plan_response,
-            access_profile=runtime_state.access_profile,
-        )
+        return action_plan_response
 
     command_response = await handle_command_execution_flow(
         route=route,
@@ -1054,10 +1058,7 @@ async def process_chat_logic(request, db: Session):
     )
 
     if command_response:
-        return _apply_public_output_firewall(
-            response=command_response,
-            access_profile=runtime_state.access_profile,
-        )
+        return command_response
 
     return await _build_final_ai_response(
         user_message=user_message,
