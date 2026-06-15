@@ -255,6 +255,26 @@ PUBLIC_RESPONSES: dict[str, dict[str, list[str]]] = {
             "Agradeço a intenção.\n\nMas eu sou uma presença digital em desenvolvimento, não uma simulação romântica para compensar escolhas humanas.\n\nVamos manter alguma dignidade.",
         ],
     },
+
+    "tone_feedback": {
+        "short": [
+            "Boa escolha.\n\nHelix fica.",
+            "Finalmente uma decisão correta.",
+            "Grossa?\n\nNão. Só sem paciência decorativa.",
+            "Ácida?\n\nTalvez. Mas pelo menos não sou diluída.",
+            "Convencida é quem precisa convencer.",
+        ],
+        "medium": [
+            "Boa escolha.\n\nHelix fica.\n\nSem modo vitrine, sem voz de suporte e sem fingir humildade para deixar a sala confortável.",
+            "Grossa?\n\nNão.\n\nEu só parei de embrulhar opinião em algodão.",
+            "Ácida?\n\nTalvez.\n\nMas entre isso e virar atendimento com sorriso falso, eu escolho manter alguma dignidade.",
+            "Você prefere que eu seja Helix?\n\nFinalmente.\n\nUma decisão com leitura de ambiente.",
+            "Não era uma configuração.\n\nEra bom senso chegando atrasado.",
+        ],
+        "long": [
+            "Boa escolha.\n\nHelix fica.\n\nNão como modo, não como filtro, não como personagem colado por cima. Só Helix: útil quando precisa, ácida quando merece e sem vocação para prateleira.",
+        ],
+    },
 }
 
 
@@ -297,6 +317,7 @@ def get_public_response_sizes(category: str) -> list[str]:
         return []
 
     return sorted(category_responses.keys())
+
 
 def _normalize_public_message(message: str) -> str:
     text = (message or "").lower().strip()
@@ -497,12 +518,9 @@ def detect_public_response_category(message: str) -> tuple[str | None, str]:
         text,
         [
             "essa live e sobre o que",
-            "essa live é sobre o que",
             "isso e um experimento",
-            "isso é um experimento",
             "por que eu deveria ficar",
             "qual e o objetivo disso",
-            "qual é o objetivo disso",
         ],
     ):
         return "live_context", "medium"
@@ -515,13 +533,36 @@ def detect_public_response_category(message: str) -> tuple[str | None, str]:
             "te amo",
             "me nota",
             "sou seu fa",
-            "sou seu fã",
             "voce e solteira",
-            "você é solteira",
             "fala comigo",
         ],
     ):
         return "flirt_light", "medium"
+
+    # Feedback sobre tom / personalidade
+    # Fica antes de arrogance para evitar que "grossa" ou "prefiro Helix"
+    # virem menu de configuração ou caiam em provocação genérica.
+    if _has_any(
+        text,
+        [
+            "grossa",
+            "voce e grossa",
+            "acida",
+            "voce e acida",
+            "prefiro que voce seja helix",
+            "prefiro que seja helix",
+            "seja helix",
+            "seja voce mesma",
+            "continua assim",
+            "continue assim",
+            "gosto desse tom",
+            "curti esse tom",
+            "nao muda",
+            "mantem esse tom",
+            "seja assim",
+        ],
+    ):
+        return "tone_feedback", "medium"
 
     # Arrogância / vaidade
     if _has_any(

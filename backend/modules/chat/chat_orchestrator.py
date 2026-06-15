@@ -99,6 +99,18 @@ from backend.modules.runtime.public_responses import (
 )
 
 
+PUBLIC_DIRECT_RESPONSE_CATEGORIES = {
+    "ai_comparison",
+    "alexa_siri",
+    "bot_provocation",
+    "praise",
+    "arrogance",
+    "chat_trust",
+    "flirt_light",
+    "tone_feedback",
+}
+
+
 def _safe_log_event(
     event: str,
     details: str,
@@ -754,15 +766,6 @@ Se perguntarem algo que pareça inventário da casa, bastidor pessoal ou detalhe
         access_profile=runtime_state.access_profile,
     )
 
-PUBLIC_DIRECT_RESPONSE_CATEGORIES = {
-    "ai_comparison",
-    "alexa_siri",
-    "bot_provocation",
-    "praise",
-    "arrogance",
-    "chat_trust",
-    "flirt_light",
-}
 
 async def process_chat_logic(request, db: Session):
     user_message = request.message.strip()
