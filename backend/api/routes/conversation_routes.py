@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -11,6 +13,8 @@ from backend.core.database import (
 )
 
 router = APIRouter()
+
+
 class RenameConversationRequest(BaseModel):
     title: str
 
@@ -26,6 +30,7 @@ def list_conversations(
         conversations = (
             db.query(Conversation)
             .filter(Conversation.user_id == user.id)
+            .filter(Conversation.archived_at.is_(None))
             .order_by(Conversation.updated_at.desc())
             .limit(50)
             .all()
@@ -69,6 +74,7 @@ def get_conversation_messages(
             db.query(Conversation)
             .filter(Conversation.id == conversation_id)
             .filter(Conversation.user_id == user.id)
+            .filter(Conversation.archived_at.is_(None))
             .first()
         )
 
@@ -122,7 +128,7 @@ def get_conversation_messages(
 
 
 @router.delete("/conversations/{conversation_id}")
-def delete_conversation(
+def archive_conversation(
     conversation_id: int,
     user_name: str = "marcos",
     db: Session = Depends(get_db),
@@ -143,11 +149,13 @@ def delete_conversation(
                 detail="Conversa não encontrada.",
             )
 
-        db.delete(conversation)
+        conversation.archived_at = datetime.utcnow()
+        conversation.updated_at = datetime.utcnow()
+
         db.commit()
 
         return {
-            "status": "deleted",
+            "status": "archived",
             "conversation_id": conversation_id,
         }
 
@@ -158,9 +166,10 @@ def delete_conversation(
         db.rollback()
         raise HTTPException(
             status_code=500,
-            detail=f"Erro ao apagar conversa: {exc}",
+            detail=f"Erro ao arquivar conversa: {exc}",
         )
-    
+
+
 @router.patch("/conversations/{conversation_id}")
 def rename_conversation(
     conversation_id: int,
@@ -186,6 +195,7 @@ def rename_conversation(
             db.query(Conversation)
             .filter(Conversation.id == conversation_id)
             .filter(Conversation.user_id == user.id)
+            .filter(Conversation.archived_at.is_(None))
             .first()
         )
 
@@ -196,6 +206,8 @@ def rename_conversation(
             )
 
         conversation.title = clean_title
+        conversation.updated_at = datetime.utcnow()
+
         db.commit()
         db.refresh(conversation)
 

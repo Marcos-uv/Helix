@@ -83,6 +83,8 @@ class Conversation(Base):
         index=True,
     )
 
+    archived_at = Column(DateTime, nullable=True, index=True)
+
     user = relationship(
         "User",
         back_populates="conversations",
