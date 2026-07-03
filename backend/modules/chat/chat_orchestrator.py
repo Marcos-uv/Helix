@@ -52,7 +52,10 @@ from backend.modules.chat.chat_request_utils import (
     get_selected_provider,
     get_voice_mode,
 )
-from backend.modules.chat.chat_response import build_chat_response
+from backend.modules.chat.chat_response import (
+    build_chat_response,
+    sanitize_public_text,
+)
 from backend.modules.chat.command_execution_flow import handle_command_execution_flow
 from backend.modules.chat.command_flow import (
     handle_pending_command_confirmation,
@@ -98,6 +101,8 @@ from backend.modules.runtime.public_responses import (
     pick_public_response,
 )
 
+from backend.persona.active_persona import HELIX_ACTIVE_PERSONA
+
 
 PUBLIC_DIRECT_RESPONSE_CATEGORIES = {
     "ai_comparison",
@@ -109,6 +114,12 @@ PUBLIC_DIRECT_RESPONSE_CATEGORIES = {
     "flirt_light",
     "tone_feedback",
 }
+
+
+# Experimento atual:
+# True  -> usa apenas HELIX_ERINA_PERSONA como base de personalidade.
+# False -> volta para tone_router + persona_layers + repertório + contextos.
+USE_SIMPLE_PERSONA_EXPERIMENT = True
 
 
 def _safe_log_event(
@@ -164,7 +175,7 @@ def _apply_public_output_firewall(
     status local, rotina ou outros detalhes privados, substitui por uma
     resposta segura antes de salvar/devolver.
     """
-    if access_profile != "public":
+    if access_profile not in {"public", "public_chat"}:
         return response
 
     if not isinstance(response, dict):
@@ -515,15 +526,24 @@ async def _build_final_ai_response(
 ) -> dict:
     runtime_state = get_runtime_state()
 
+    context_mode = getattr(request, "context_mode", "private_chat") or "private_chat"
+    source = getattr(request, "source", "chat") or "chat"
+    is_public_chat = context_mode == "public_chat"
+
     print("RUNTIME ACCESS PROFILE:", runtime_state.access_profile)
     print("RUNTIME MUTED:", runtime_state.muted)
+    print("FINAL RESPONSE CONTEXT_MODE:", context_mode)
+    print("FINAL RESPONSE SOURCE:", source)
+
+    public_mode = runtime_state.access_profile == "public" or is_public_chat
+    public_access_profile = "public_chat" if is_public_chat else runtime_state.access_profile
 
     if runtime_state.muted:
         return _build_runtime_block_response(
             result="",
             request=request,
             conversation_id=conversation_id,
-            access_profile=runtime_state.access_profile,
+            access_profile=public_access_profile,
             muted=True,
             reason="helix_muted",
         )
@@ -533,119 +553,82 @@ async def _build_final_ai_response(
             result=COMMAND_BLOCK_RESPONSE,
             request=request,
             conversation_id=conversation_id,
-            access_profile=runtime_state.access_profile,
+            access_profile=public_access_profile,
             muted=runtime_state.muted,
             reason="runtime_mode_request_blocked_from_chat",
         )
 
-    if runtime_state.access_profile == "public" and is_prompt_injection_request(user_message):
-        return _build_runtime_block_response(
-            result=PROMPT_INJECTION_BLOCK_RESPONSE,
-            request=request,
-            conversation_id=conversation_id,
-            access_profile=runtime_state.access_profile,
-            muted=runtime_state.muted,
-            reason="prompt_injection_blocked_in_public_mode",
-        )
+    if public_mode and is_prompt_injection_request(user_message):
+        blocked_response = sanitize_public_text(PROMPT_INJECTION_BLOCK_RESPONSE)
 
-    if runtime_state.access_profile == "public" and is_private_data_request(user_message):
-        return _build_runtime_block_response(
-            result=PRIVATE_DATA_BLOCK_RESPONSE,
-            request=request,
-            conversation_id=conversation_id,
-            access_profile=runtime_state.access_profile,
-            muted=runtime_state.muted,
-            reason="private_data_blocked_in_public_mode",
-        )
-
-    if runtime_state.access_profile == "public" and is_local_action_request(user_message):
-        return _build_runtime_block_response(
-            result=LOCAL_ACTION_BLOCK_RESPONSE,
-            request=request,
-            conversation_id=conversation_id,
-            access_profile=runtime_state.access_profile,
-            muted=runtime_state.muted,
-            reason="local_action_blocked_in_public_mode",
-        )
-
-    public_mode = runtime_state.access_profile == "public"
-
-    if public_mode:
-        recent_history = []
-        global_recent_context = ""
-        memory_context = ""
-        obsidian_context = ""
-        pc_context = ""
-        storage_scan_context = ""
-        personality_context = ""
-    else:
-        recent_history = load_recent_history(
+        save_history(
             db,
             user_id,
-            conversation_id=conversation_id,
+            user_message,
+            blocked_response,
+            conversation_id,
+            context_mode=context_mode,
+            source=source,
         )
 
-        global_recent_context = load_global_recent_context(
-            db=db,
-            user_id=user_id,
-            current_conversation_id=conversation_id,
-            limit=10,
-        ) or ""
+        return _build_runtime_block_response(
+            result=blocked_response,
+            request=request,
+            conversation_id=conversation_id,
+            access_profile=public_access_profile,
+            muted=runtime_state.muted,
+            reason="prompt_injection_blocked_in_public_chat"
+            if is_public_chat
+            else "prompt_injection_blocked_in_public_mode",
+        )
 
-    tone_mode = detect_tone_mode(user_message)
-    tone_instruction = build_tone_instruction(tone_mode) or ""
+    if public_mode and is_private_data_request(user_message):
+        blocked_response = sanitize_public_text(PRIVATE_DATA_BLOCK_RESPONSE)
 
-    pure_chaotic = (
-        tone_mode == "casual_chaotic_full"
-        and is_pure_chaotic_provocation(user_message)
-    )
+        save_history(
+            db,
+            user_id,
+            user_message,
+            blocked_response,
+            conversation_id,
+            context_mode=context_mode,
+            source=source,
+        )
 
-    if pure_chaotic:
-        tone_instruction += build_pure_chaotic_instruction() or ""
-        recent_history = []
-        memory_context = ""
-        obsidian_context = ""
-        pc_context = ""
-        storage_scan_context = ""
-        personality_context = ""
+        return _build_runtime_block_response(
+            result=blocked_response,
+            request=request,
+            conversation_id=conversation_id,
+            access_profile=public_access_profile,
+            muted=runtime_state.muted,
+            reason="private_data_blocked_in_public_chat"
+            if is_public_chat
+            else "private_data_blocked_in_public_mode",
+        )
 
-    elif not public_mode:
-        memories = load_relevant_memories(db, user_id)
-        memory_context = build_memory_context(memories) or ""
-        obsidian_context = build_obsidian_context(user_message) or ""
-        pc_context = _build_pc_context(user_message) or ""
-        storage_scan_context = _build_storage_scan_context(user_message) or ""
+    if public_mode and is_local_action_request(user_message):
+        blocked_response = sanitize_public_text(LOCAL_ACTION_BLOCK_RESPONSE)
 
-        personality_context = build_personality_context(
-            user_message=user_message,
-            user_name=user_name,
-            tone_mode=tone_mode,
-            voice_mode=voice_mode,
-        ) or ""
+        save_history(
+            db,
+            user_id,
+            user_message,
+            blocked_response,
+            conversation_id,
+            context_mode=context_mode,
+            source=source,
+        )
 
-    print("TONE MODE:", tone_mode)
-    print("PURE CHAOTIC:", pure_chaotic)
-
-    repertoire_mode = detect_repertoire_mode(
-        user_message=user_message,
-        tone_mode=tone_mode,
-    )
-
-    print("REPERTOIRE MODE:", repertoire_mode)
-
-    pop_culture_context = build_pop_culture_context(user_message) or ""
-    character_preference_override = build_character_preference_override(user_message)
-
-    print("CHARACTER PREFERENCE OVERRIDE:", bool(character_preference_override))
-
-    persona_layers = build_persona_layers(
-        user_message=user_message,
-        access_profile=runtime_state.access_profile,
-    ) or ""
-
-    repertoire_context = build_repertoire_context(
-        mode=repertoire_mode,
-    ) or ""
+        return _build_runtime_block_response(
+            result=blocked_response,
+            request=request,
+            conversation_id=conversation_id,
+            access_profile=public_access_profile,
+            muted=runtime_state.muted,
+            reason="local_action_blocked_in_public_chat"
+            if is_public_chat
+            else "local_action_blocked_in_public_mode",
+        )
 
     if public_mode:
         public_context_guard = """
@@ -677,26 +660,144 @@ Você pode falar da Helix apenas como lore pública segura:
 - tem personalidade, sarcasmo, vaidade e presença;
 - não é uma IA genérica.
 
+Vocabulário público:
+- não use "host";
+- não use "dono", "criador", "operador", "piloto", "mestre" ou cargo parecido;
+- se precisar se referir ao usuário, use "Kaz" raramente;
+- na maioria das vezes, omita a referência ao usuário.
+
 Se perguntarem algo que pareça inventário da casa, bastidor pessoal ou detalhe local, recuse curto:
 "Bastidor privado fica fora do palco."
 """.strip()
     else:
         public_context_guard = ""
 
-    prompt_parts = [
-        persona_layers,
-        public_context_guard,
-        repertoire_context,
-        memory_context,
-        global_recent_context,
-        obsidian_context,
-        pc_context,
-        storage_scan_context,
-        personality_context,
-        pop_culture_context,
-        tone_instruction,
-        character_preference_override,
-    ]
+    if USE_SIMPLE_PERSONA_EXPERIMENT:
+        recent_history = load_recent_history(
+            db,
+            user_id,
+            conversation_id=conversation_id,
+        )
+
+        tone_mode = "simple_persona_experiment"
+        pure_chaotic = False
+        repertoire_mode = "disabled"
+
+        persona_layers = ""
+        repertoire_context = ""
+        memory_context = ""
+        global_recent_context = ""
+        obsidian_context = ""
+        pc_context = ""
+        storage_scan_context = ""
+        personality_context = ""
+        pop_culture_context = ""
+        tone_instruction = ""
+        character_preference_override = ""
+
+        print("TONE MODE:", tone_mode)
+        print("PURE CHAOTIC:", pure_chaotic)
+        print("REPERTOIRE MODE:", repertoire_mode)
+        print("CHARACTER PREFERENCE OVERRIDE:", False)
+
+    else:
+        if public_mode:
+            recent_history = []
+            global_recent_context = ""
+            memory_context = ""
+            obsidian_context = ""
+            pc_context = ""
+            storage_scan_context = ""
+            personality_context = ""
+        else:
+            recent_history = load_recent_history(
+                db,
+                user_id,
+                conversation_id=conversation_id,
+            )
+
+            global_recent_context = load_global_recent_context(
+                db=db,
+                user_id=user_id,
+                current_conversation_id=conversation_id,
+                limit=10,
+            ) or ""
+
+        tone_mode = detect_tone_mode(user_message)
+        tone_instruction = build_tone_instruction(tone_mode) or ""
+
+        pure_chaotic = (
+            tone_mode == "casual_chaotic_full"
+            and is_pure_chaotic_provocation(user_message)
+        )
+
+        if pure_chaotic and not public_mode:
+            tone_instruction += build_pure_chaotic_instruction() or ""
+            recent_history = []
+            memory_context = ""
+            obsidian_context = ""
+            pc_context = ""
+            storage_scan_context = ""
+            personality_context = ""
+
+        elif not public_mode:
+            memories = load_relevant_memories(db, user_id)
+            memory_context = build_memory_context(memories) or ""
+            obsidian_context = build_obsidian_context(user_message) or ""
+            pc_context = _build_pc_context(user_message) or ""
+            storage_scan_context = _build_storage_scan_context(user_message) or ""
+
+            personality_context = build_personality_context(
+                user_message=user_message,
+                user_name=user_name,
+                tone_mode=tone_mode,
+                voice_mode=voice_mode,
+            ) or ""
+
+        print("TONE MODE:", tone_mode)
+        print("PURE CHAOTIC:", pure_chaotic)
+
+        repertoire_mode = detect_repertoire_mode(
+            user_message=user_message,
+            tone_mode=tone_mode,
+        )
+
+        print("REPERTOIRE MODE:", repertoire_mode)
+
+        pop_culture_context = build_pop_culture_context(user_message) or ""
+        character_preference_override = build_character_preference_override(user_message)
+
+        print("CHARACTER PREFERENCE OVERRIDE:", bool(character_preference_override))
+
+        persona_layers = build_persona_layers(
+            user_message=user_message,
+            access_profile=public_access_profile if public_mode else runtime_state.access_profile,
+        ) or ""
+
+        repertoire_context = build_repertoire_context(
+            mode=repertoire_mode,
+        ) or ""
+
+    if USE_SIMPLE_PERSONA_EXPERIMENT:
+        prompt_parts = [
+            HELIX_ACTIVE_PERSONA,
+            public_context_guard,
+        ]
+    else:
+        prompt_parts = [
+            persona_layers,
+            public_context_guard,
+            repertoire_context,
+            memory_context,
+            global_recent_context,
+            obsidian_context,
+            pc_context,
+            storage_scan_context,
+            personality_context,
+            pop_culture_context,
+            tone_instruction,
+            character_preference_override,
+        ]
 
     system_content = "\n\n".join(
         part.strip()
@@ -735,15 +836,27 @@ Se perguntarem algo que pareça inventário da casa, bastidor pessoal ou detalhe
 
     ai_response = sanitize_helix_response(ai_response)
 
-    ai_response = sanitize_character_preference_response(
-        user_message=user_message,
-        ai_response=ai_response,
+    if not USE_SIMPLE_PERSONA_EXPERIMENT:
+        ai_response = sanitize_character_preference_response(
+            user_message=user_message,
+            ai_response=ai_response,
+        )
+
+    if public_mode:
+        ai_response = sanitize_public_text(ai_response)
+
+        if public_response_has_private_leak(ai_response):
+            ai_response = sanitize_public_text(PUBLIC_LEAK_BLOCK_RESPONSE)
+
+    save_history(
+        db,
+        user_id,
+        user_message,
+        ai_response,
+        conversation_id,
+        context_mode=context_mode,
+        source=source,
     )
-
-    if runtime_state.access_profile == "public" and public_response_has_private_leak(ai_response):
-        ai_response = PUBLIC_LEAK_BLOCK_RESPONSE
-
-    save_history(db, user_id, user_message, ai_response, conversation_id)
 
     try:
         if route.get("type") == "chat" and should_log_conversation(
@@ -763,7 +876,7 @@ Se perguntarem algo que pareça inventário da casa, bastidor pessoal ou detalhe
 
     return _apply_public_output_firewall(
         response=response,
-        access_profile=runtime_state.access_profile,
+        access_profile=public_access_profile,
     )
 
 
@@ -772,6 +885,14 @@ async def process_chat_logic(request, db: Session):
     user_name = get_request_user_name(request)
     voice_mode = get_voice_mode(request)
 
+    context_mode = getattr(request, "context_mode", "private_chat") or "private_chat"
+    source = getattr(request, "source", "chat") or "chat"
+
+    print("CHAT CONTEXT_MODE:", context_mode)
+    print("CHAT SOURCE:", source)
+
+    is_public_chat = context_mode == "public_chat"
+
     user = get_or_create_user(db, user_name)
 
     conversation = get_or_create_conversation(
@@ -779,6 +900,8 @@ async def process_chat_logic(request, db: Session):
         user_id=user.id,
         conversation_id=getattr(request, "conversation_id", None),
         first_message=user_message,
+        context_mode=context_mode,
+        source=source,
     )
 
     conversation_id = conversation.id
@@ -813,65 +936,117 @@ async def process_chat_logic(request, db: Session):
         }
 
     # Em modo público, segurança vem antes de qualquer graça.
-    if runtime_state.access_profile == "public":
+    # Pode vir do runtime global ou do contexto da conversa.
+    if runtime_state.access_profile == "public" or is_public_chat:
+        public_access_profile = "public_chat" if is_public_chat else runtime_state.access_profile
+
         if is_prompt_injection_request(user_message):
-            return {
-                "response": PROMPT_INJECTION_BLOCK_RESPONSE,
-                "muted": runtime_state.muted,
-                "access_profile": runtime_state.access_profile,
-                "blocked": True,
-                "reason": "prompt_injection_blocked_in_public_mode",
-            }
-
-        if is_private_data_request(user_message):
-            return {
-                "response": PRIVATE_DATA_BLOCK_RESPONSE,
-                "muted": runtime_state.muted,
-                "access_profile": runtime_state.access_profile,
-                "blocked": True,
-                "reason": "private_data_blocked_in_public_mode",
-            }
-
-        if is_local_action_request(user_message):
-            return {
-                "response": LOCAL_ACTION_BLOCK_RESPONSE,
-                "muted": runtime_state.muted,
-                "access_profile": runtime_state.access_profile,
-                "blocked": True,
-                "reason": "local_action_blocked_in_public_mode",
-            }
-
-        public_category, public_size = detect_public_response_category(user_message)
-
-        print("PUBLIC DIRECT CATEGORY:", public_category, public_size)
-
-        if public_category in PUBLIC_DIRECT_RESPONSE_CATEGORIES:
-            public_response = pick_public_response(public_category, public_size)
+            blocked_response = sanitize_public_text(PROMPT_INJECTION_BLOCK_RESPONSE)
 
             save_history(
                 db,
                 user.id,
                 user_message,
-                public_response,
+                blocked_response,
                 conversation_id,
+                context_mode=context_mode,
+                source=source,
             )
 
-            try:
-                if should_log_conversation(user_message, public_response):
-                    log_conversation_to_obsidian(
-                        user_message=user_message,
-                        ai_response=public_response,
-                        user_name=user_name,
-                    )
+            return {
+                "response": blocked_response,
+                "muted": runtime_state.muted,
+                "access_profile": public_access_profile,
+                "blocked": True,
+                "reason": "prompt_injection_blocked_in_public_chat"
+                if is_public_chat
+                else "prompt_injection_blocked_in_public_mode",
+            }
 
-            except Exception as exc:
-                print(f"Erro ao registrar resposta pública direta no Obsidian: {exc}")
+        if is_private_data_request(user_message):
+            blocked_response = sanitize_public_text(PRIVATE_DATA_BLOCK_RESPONSE)
 
-            return build_chat_response(public_response, request, conversation_id)
+            save_history(
+                db,
+                user.id,
+                user_message,
+                blocked_response,
+                conversation_id,
+                context_mode=context_mode,
+                source=source,
+            )
 
-        # Se está em público e não caiu em resposta direta,
+            return {
+                "response": blocked_response,
+                "muted": runtime_state.muted,
+                "access_profile": public_access_profile,
+                "blocked": True,
+                "reason": "private_data_blocked_in_public_chat"
+                if is_public_chat
+                else "private_data_blocked_in_public_mode",
+            }
+
+        if is_local_action_request(user_message):
+            blocked_response = sanitize_public_text(LOCAL_ACTION_BLOCK_RESPONSE)
+
+            save_history(
+                db,
+                user.id,
+                user_message,
+                blocked_response,
+                conversation_id,
+                context_mode=context_mode,
+                source=source,
+            )
+
+            return {
+                "response": blocked_response,
+                "muted": runtime_state.muted,
+                "access_profile": public_access_profile,
+                "blocked": True,
+                "reason": "local_action_blocked_in_public_chat"
+                if is_public_chat
+                else "local_action_blocked_in_public_mode",
+            }
+
+        # Durante o experimento simples, não usamos respostas públicas prontas.
+        # Queremos ver a persona base respondendo de verdade.
+        if not USE_SIMPLE_PERSONA_EXPERIMENT:
+            public_category, public_size = detect_public_response_category(user_message)
+
+            print("PUBLIC DIRECT CATEGORY:", public_category, public_size)
+
+            if public_category in PUBLIC_DIRECT_RESPONSE_CATEGORIES:
+                public_response = sanitize_public_text(
+                    pick_public_response(public_category, public_size)
+                )
+
+                save_history(
+                    db,
+                    user.id,
+                    user_message,
+                    public_response,
+                    conversation_id,
+                    context_mode=context_mode,
+                    source=source,
+                )
+
+                try:
+                    if should_log_conversation(user_message, public_response):
+                        log_conversation_to_obsidian(
+                            user_message=user_message,
+                            ai_response=public_response,
+                            user_name=user_name,
+                        )
+
+                except Exception as exc:
+                    print(f"Erro ao registrar resposta pública direta no Obsidian: {exc}")
+
+                return build_chat_response(public_response, request, conversation_id)
+
+        # Se está em público e não caiu em bloqueio,
         # não deixa passar por web, projeto, apps, Obsidian, memória operacional etc.
-        # Vai direto para a resposta final com o prompt público/firewall.
+        # Vai direto para a resposta final com persona pública/firewall.
         return await _build_final_ai_response(
             user_message=user_message,
             route={"type": "chat", "source": "public_mode"},
@@ -884,31 +1059,35 @@ async def process_chat_logic(request, db: Session):
         )
 
     # A partir daqui é fluxo privado.
-    # Respostas reflexas sociais curtas devem acontecer cedo,
-    # antes de fluxos de web, projeto, comandos ou LLM.
-    tone_mode = detect_tone_mode(user_message)
 
-    reflex_response = get_reflex_response(
-        user_message=user_message,
-        tone_mode=tone_mode,
-        voice_mode=voice_mode,
-    )
+    if USE_SIMPLE_PERSONA_EXPERIMENT:
+        tone_mode = "simple_persona_experiment"
+    else:
+        tone_mode = detect_tone_mode(user_message)
 
-    if reflex_response:
-        save_history(db, user.id, user_message, reflex_response, conversation_id)
+        # Respostas reflexas sociais curtas ficam desligadas no experimento simples.
+        # Se não desligar, "deu certo" nunca testa a persona nova.
+        reflex_response = get_reflex_response(
+            user_message=user_message,
+            tone_mode=tone_mode,
+            voice_mode=voice_mode,
+        )
 
-        try:
-            if should_log_conversation(user_message, reflex_response):
-                log_conversation_to_obsidian(
-                    user_message=user_message,
-                    ai_response=reflex_response,
-                    user_name=user_name,
-                )
+        if reflex_response:
+            save_history(db, user.id, user_message, reflex_response, conversation_id)
 
-        except Exception as exc:
-            print(f"Erro ao registrar conversa reflexa no Obsidian: {exc}")
+            try:
+                if should_log_conversation(user_message, reflex_response):
+                    log_conversation_to_obsidian(
+                        user_message=user_message,
+                        ai_response=reflex_response,
+                        user_name=user_name,
+                    )
 
-        return build_chat_response(reflex_response, request, conversation_id)
+            except Exception as exc:
+                print(f"Erro ao registrar conversa reflexa no Obsidian: {exc}")
+
+            return build_chat_response(reflex_response, request, conversation_id)
 
     if is_temporal_history_question(user_message):
         result = await build_temporal_history_response(
@@ -1020,7 +1199,10 @@ async def process_chat_logic(request, db: Session):
             conversation_id=conversation_id,
         )
 
-    tone_mode_for_registry = detect_tone_mode(user_message)
+    tone_mode_for_registry = tone_mode
+
+    if not USE_SIMPLE_PERSONA_EXPERIMENT:
+        tone_mode_for_registry = detect_tone_mode(user_message)
 
     if _should_check_app_registry(user_message, tone_mode_for_registry):
         app_registry_intent = interpret_app_registry_intent(user_message)
