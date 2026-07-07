@@ -26,12 +26,16 @@ const drawerBackdrop = document.querySelector("#drawerBackdrop");
 let recognition = null;
 let liveMode = false;
 let isListening = false;
+let recorderFallbackActive = false;
+let restartingRecognition = false;
 let isSpeaking = false;
 let interactionState = "idle";
 let pendingTranscript = "";
 let commandCount = 0;
 let systemInterval = null;
 let restartTimer = null;
+
+const FORCE_RECORDER_FALLBACK = true;
 
 /*
   Conversas separadas:
@@ -109,7 +113,16 @@ function setInteractionState(state, label) {
 function scheduleListening(delay = 500) {
   clearTimeout(restartTimer);
 
-  if (!liveMode || isSpeaking || interactionState === "processing") return;
+  if (
+    !liveMode ||
+    isSpeaking ||
+    isListening ||
+    recorderFallbackActive ||
+    interactionState === "processing" ||
+    interactionState === "speaking"
+  ) {
+    return;
+  }
 
   restartTimer = setTimeout(() => {
     startListening();
@@ -460,8 +473,18 @@ async function ensureMicrophoneReady() {
 }
 
 async function listenWithRecorderFallback() {
-  if (isSpeaking || interactionState === "processing") return;
+  if (
+    isSpeaking ||
+    isListening ||
+    recorderFallbackActive ||
+    interactionState === "processing" ||
+    interactionState === "speaking"
+  ) {
+    return;
+  }
 
+  recorderFallbackActive = true;
+  isListening = true;
   setInteractionState("listening", "Gravando áudio...");
 
   let stream = null;
@@ -533,6 +556,10 @@ async function listenWithRecorderFallback() {
     addMessage("helix", "Não consegui gravar ou transcrever o áudio.");
     scheduleListening(1200);
   } finally {
+    recorderFallbackActive = false;
+    isListening = false;
+    micButton?.classList.remove("active");
+
     if (stream) {
       stream.getTracks().forEach((track) => track.stop());
     }
@@ -565,6 +592,12 @@ function submitRecognizedSpeech() {
 }
 
 function initSpeechRecognition() {
+  if (FORCE_RECORDER_FALLBACK) {
+    recognition = null;
+    setInteractionState("idle", "Clique no microfone para falar");
+    return;
+  }
+
   const SpeechRecognition =
     window.SpeechRecognition || window.webkitSpeechRecognition;
 
@@ -632,6 +665,10 @@ function initSpeechRecognition() {
     isListening = false;
     micButton?.classList.remove("active");
 
+    if (restartingRecognition) {
+      return;
+    }
+
     const sent = submitRecognizedSpeech();
 
     if (sent) return;
@@ -672,16 +709,38 @@ function initSpeechRecognition() {
 }
 
 async function startListening() {
-  if (isListening || isSpeaking || interactionState === "processing") return;
+  if (
+    isListening ||
+    recorderFallbackActive ||
+    isSpeaking ||
+    interactionState === "processing" ||
+    interactionState === "speaking"
+  ) {
+    return;
+  }
+
+  /*
+    Como FORCE_RECORDER_FALLBACK está true,
+    este caminho é o principal: grava áudio e manda para o backend transcrever.
+  */
+  if (!recognition) {
+    const micReady = await ensureMicrophoneReady();
+
+    if (!micReady) {
+      setInteractionState("idle", "Clique no microfone para falar");
+      return;
+    }
+
+    await listenWithRecorderFallback();
+    return;
+  }
 
   setInteractionState("listening", "Preparando microfone...");
 
   const micReady = await ensureMicrophoneReady();
 
-  if (!micReady) return;
-
-  if (!recognition) {
-    await listenWithRecorderFallback();
+  if (!micReady) {
+    setInteractionState("idle", "Clique no microfone para falar");
     return;
   }
 
@@ -689,10 +748,41 @@ async function startListening() {
     pendingTranscript = "";
     recognition.start();
   } catch (error) {
+    const alreadyStarted =
+      error?.name === "InvalidStateError" ||
+      String(error?.message || "").includes("already started");
+
+    if (alreadyStarted) {
+      console.warn("[VOICE] SpeechRecognition preso/ativo. Reiniciando limpo.");
+
+      restartingRecognition = true;
+      isListening = false;
+
+      try {
+        recognition.abort();
+      } catch (abortError) {
+        console.warn("[VOICE] Erro ao abortar reconhecimento:", abortError);
+      }
+
+      clearTimeout(restartTimer);
+
+      restartTimer = setTimeout(() => {
+        restartingRecognition = false;
+
+        if (liveMode) {
+          startListening();
+        } else {
+          setInteractionState("idle", "Clique no microfone para falar");
+        }
+      }, 500);
+
+      return;
+    }
+
     console.warn("Não consegui iniciar o reconhecimento de voz:", error);
 
     if (liveMode) {
-      await listenWithRecorderFallback();
+      scheduleListening(1200);
     } else {
       setInteractionState("idle", "Clique no microfone para falar");
     }
