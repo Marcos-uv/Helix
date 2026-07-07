@@ -123,6 +123,8 @@ def save_history(
     user_message: str,
     ai_response: str,
     conversation_id: int | None = None,
+    context_mode: str = "private_chat",
+    source: str = "chat",
 ) -> None:
     try:
         new_history = ChatHistory(
@@ -130,6 +132,8 @@ def save_history(
             conversation_id=conversation_id,
             user_message=user_message,
             ai_response=ai_response,
+            context_mode=context_mode,
+            source=source,
         )
 
         db.add(new_history)
@@ -144,6 +148,12 @@ def save_history(
 
             if conversation:
                 conversation.updated_at = datetime.utcnow()
+
+                if context_mode:
+                    conversation.context_mode = context_mode
+
+                if source:
+                    conversation.source = source
 
         db.commit()
         db.refresh(new_history)

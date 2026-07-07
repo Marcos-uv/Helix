@@ -14,7 +14,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import declarative_base, sessionmaker, relationship
 
 
-DATABASE_URL = "postgresql://postgres:12345@localhost:5432/Helix"
+DATABASE_URL = "postgresql://postgres:12345@localhost:5433/Helix"
 
 
 engine = create_engine(
@@ -85,6 +85,9 @@ class Conversation(Base):
 
     archived_at = Column(DateTime, nullable=True, index=True)
 
+    context_mode = Column(String(50), default="private_chat", nullable=False, index=True)
+    source = Column(String(50), default="chat", nullable=False, index=True)
+
     user = relationship(
         "User",
         back_populates="conversations",
@@ -125,6 +128,9 @@ class ChatHistory(Base):
 
     user_message = Column(Text, nullable=False)
     ai_response = Column(Text, nullable=False)
+
+    context_mode = Column(String(50), default="private_chat", nullable=False, index=True)
+    source = Column(String(50), default="chat", nullable=False, index=True)
 
     timestamp = Column(DateTime, default=datetime.utcnow, index=True)
 
@@ -287,6 +293,8 @@ def get_or_create_conversation(
     user_id: int,
     conversation_id: int | None = None,
     first_message: str | None = None,
+    context_mode: str = "private_chat",
+    source: str = "chat"
 ):
     if conversation_id:
         conversation = (
@@ -305,6 +313,8 @@ def get_or_create_conversation(
         conversation = Conversation(
             user_id=user_id,
             title=title,
+            context_mode=context_mode,
+            source=source,
             created_at=datetime.utcnow(),
             updated_at=datetime.utcnow(),
         )

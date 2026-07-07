@@ -1,4 +1,15 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field
+
+
+ContextMode = Literal["private_chat", "public_chat", "helix_console"]
+ChatSource = Literal[
+    "chat",
+    "command_center",
+    "public_simulator",
+    "private_live_test",
+]
 
 
 class ChatRequest(BaseModel):
@@ -15,6 +26,9 @@ class ChatRequest(BaseModel):
     num_predict: int = Field(default=512, ge=32, le=4096)
 
     voice_mode: bool = False
+
+    context_mode: ContextMode = "private_chat"
+    source: ChatSource = "chat"
 
 
 class TTSRequest(BaseModel):
