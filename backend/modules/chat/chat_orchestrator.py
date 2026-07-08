@@ -82,6 +82,12 @@ from backend.modules.chat.temporal_history import (
     is_temporal_history_question,
 )
 from backend.modules.chat.web_flow import handle_web_flow
+from backend.modules.chat.public_chat_flow import (
+    get_public_access_profile,
+    handle_public_direct_response,
+    handle_public_safety_block,
+    is_public_mode,
+)
 
 from backend.core.runtime_state import get_runtime_state
 from backend.modules.runtime.public_safety import (
@@ -96,28 +102,12 @@ from backend.modules.runtime.public_safety import (
     is_runtime_mode_request,
     public_response_has_private_leak,
 )
-from backend.modules.runtime.public_responses import (
-    detect_public_response_category,
-    pick_public_response,
-)
-
 from backend.persona.active_persona import HELIX_ACTIVE_PERSONA
 
 
-PUBLIC_DIRECT_RESPONSE_CATEGORIES = {
-    "ai_comparison",
-    "alexa_siri",
-    "bot_provocation",
-    "praise",
-    "arrogance",
-    "chat_trust",
-    "flirt_light",
-    "tone_feedback",
-}
-
 
 # Experimento atual:
-# True  -> usa apenas HELIX_ERINA_PERSONA como base de personalidade.
+# True  -> usa apenas HELIX_ACTIVE_PERSONA como base de personalidade.
 # False -> volta para tone_router + persona_layers + repertório + contextos.
 USE_SIMPLE_PERSONA_EXPERIMENT = True
 
@@ -937,112 +927,40 @@ async def process_chat_logic(request, db: Session):
 
     # Em modo público, segurança vem antes de qualquer graça.
     # Pode vir do runtime global ou do contexto da conversa.
-    if runtime_state.access_profile == "public" or is_public_chat:
-        public_access_profile = "public_chat" if is_public_chat else runtime_state.access_profile
+    if is_public_mode(runtime_state, context_mode):
+        public_access_profile = get_public_access_profile(runtime_state, context_mode)
 
-        if is_prompt_injection_request(user_message):
-            blocked_response = sanitize_public_text(PROMPT_INJECTION_BLOCK_RESPONSE)
+        public_block_response = handle_public_safety_block(
+            db=db,
+            user_id=user.id,
+            user_message=user_message,
+            request=request,
+            conversation_id=conversation_id,
+            context_mode=context_mode,
+            source=source,
+            access_profile=public_access_profile,
+            muted=runtime_state.muted,
+        )
 
-            save_history(
-                db,
-                user.id,
-                user_message,
-                blocked_response,
-                conversation_id,
-                context_mode=context_mode,
-                source=source,
-            )
-
-            return {
-                "response": blocked_response,
-                "muted": runtime_state.muted,
-                "access_profile": public_access_profile,
-                "blocked": True,
-                "reason": "prompt_injection_blocked_in_public_chat"
-                if is_public_chat
-                else "prompt_injection_blocked_in_public_mode",
-            }
-
-        if is_private_data_request(user_message):
-            blocked_response = sanitize_public_text(PRIVATE_DATA_BLOCK_RESPONSE)
-
-            save_history(
-                db,
-                user.id,
-                user_message,
-                blocked_response,
-                conversation_id,
-                context_mode=context_mode,
-                source=source,
-            )
-
-            return {
-                "response": blocked_response,
-                "muted": runtime_state.muted,
-                "access_profile": public_access_profile,
-                "blocked": True,
-                "reason": "private_data_blocked_in_public_chat"
-                if is_public_chat
-                else "private_data_blocked_in_public_mode",
-            }
-
-        if is_local_action_request(user_message):
-            blocked_response = sanitize_public_text(LOCAL_ACTION_BLOCK_RESPONSE)
-
-            save_history(
-                db,
-                user.id,
-                user_message,
-                blocked_response,
-                conversation_id,
-                context_mode=context_mode,
-                source=source,
-            )
-
-            return {
-                "response": blocked_response,
-                "muted": runtime_state.muted,
-                "access_profile": public_access_profile,
-                "blocked": True,
-                "reason": "local_action_blocked_in_public_chat"
-                if is_public_chat
-                else "local_action_blocked_in_public_mode",
-            }
+        if public_block_response:
+            return public_block_response
 
         # Durante o experimento simples, não usamos respostas públicas prontas.
         # Queremos ver a persona base respondendo de verdade.
         if not USE_SIMPLE_PERSONA_EXPERIMENT:
-            public_category, public_size = detect_public_response_category(user_message)
+            public_direct_response = handle_public_direct_response(
+                db=db,
+                user_id=user.id,
+                user_message=user_message,
+                user_name=user_name,
+                request=request,
+                conversation_id=conversation_id,
+                context_mode=context_mode,
+                source=source,
+            )
 
-            print("PUBLIC DIRECT CATEGORY:", public_category, public_size)
-
-            if public_category in PUBLIC_DIRECT_RESPONSE_CATEGORIES:
-                public_response = sanitize_public_text(
-                    pick_public_response(public_category, public_size)
-                )
-
-                save_history(
-                    db,
-                    user.id,
-                    user_message,
-                    public_response,
-                    conversation_id,
-                    context_mode=context_mode,
-                    source=source,
-                )
-
-                try:
-                    if should_log_conversation(user_message, public_response):
-                        log_conversation_to_obsidian(
-                            user_message=user_message,
-                            ai_response=public_response,
-                            user_name=user_name,
-                        )
-
-                except Exception as exc:
-                    print(f"Erro ao registrar resposta pública direta no Obsidian: {exc}")
-
-                return build_chat_response(public_response, request, conversation_id)
+            if public_direct_response:
+                return public_direct_response
 
         # Se está em público e não caiu em bloqueio,
         # não deixa passar por web, projeto, apps, Obsidian, memória operacional etc.
