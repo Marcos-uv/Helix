@@ -669,17 +669,33 @@ Se perguntarem algo que pareça inventário da casa, bastidor pessoal ou detalhe
             conversation_id=conversation_id,
         )
 
+    if USE_SIMPLE_PERSONA_EXPERIMENT:
+        recent_history = load_recent_history(
+            db,
+            user_id,
+            conversation_id=conversation_id,
+        )
+
+        if not public_mode:
+            global_recent_context = ""
+
+            memory_context = ""
+            obsidian_context = ""
+            pc_context = _build_pc_context(user_message) or ""
+            storage_scan_context = _build_storage_scan_context(user_message) or ""
+        else:
+            global_recent_context = ""
+            memory_context = ""
+            obsidian_context = ""
+            pc_context = ""
+            storage_scan_context = ""
+
         tone_mode = "simple_persona_experiment"
         pure_chaotic = False
         repertoire_mode = "disabled"
 
         persona_layers = ""
         repertoire_context = ""
-        memory_context = ""
-        global_recent_context = ""
-        obsidian_context = ""
-        pc_context = ""
-        storage_scan_context = ""
         personality_context = ""
         pop_culture_context = ""
         tone_instruction = ""
@@ -688,8 +704,8 @@ Se perguntarem algo que pareça inventário da casa, bastidor pessoal ou detalhe
         print("TONE MODE:", tone_mode)
         print("PURE CHAOTIC:", pure_chaotic)
         print("REPERTOIRE MODE:", repertoire_mode)
-        print("CHARACTER PREFERENCE OVERRIDE:", False)
-
+        print("CHARACTER PREFERENCE_OVERRIDE:", False)
+        
     else:
         if public_mode:
             recent_history = []
@@ -772,6 +788,11 @@ Se perguntarem algo que pareça inventário da casa, bastidor pessoal ou detalhe
         prompt_parts = [
             HELIX_ACTIVE_PERSONA,
             public_context_guard,
+            memory_context,
+            global_recent_context,
+            obsidian_context,
+            pc_context,
+            storage_scan_context,
         ]
     else:
         prompt_parts = [
