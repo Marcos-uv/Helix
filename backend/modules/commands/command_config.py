@@ -1,18 +1,18 @@
 import os
 from pathlib import Path
 
+from backend.modules.obsidian.obsidian_config import OBSIDIAN_VAULT_PATH
 
-OBSIDIAN_VAULT_PATH = Path(
-    os.environ.get(
-        "HELIX_OBSIDIAN_VAULT",
-        r"C:\Users\Marcos\OneDrive\Documentos\Helix Vault",
-    )
+
+OBSIDIAN_VAULT_NAME = os.environ.get(
+    "HELIX_OBSIDIAN_VAULT_NAME",
+    OBSIDIAN_VAULT_PATH.name,
 )
 
-OBSIDIAN_VAULT_NAME = os.environ.get("HELIX_OBSIDIAN_VAULT_NAME", "Helix Vault")
-
 OBSIDIAN_CONFIG_PATH = (
-    Path(os.environ.get("APPDATA", "")) / "obsidian" / "obsidian.json"
+    Path(os.environ.get("APPDATA", str(Path.home() / "AppData" / "Roaming")))
+    / "obsidian"
+    / "obsidian.json"
 )
 
 
