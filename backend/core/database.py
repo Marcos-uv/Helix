@@ -1,4 +1,6 @@
 from datetime import datetime
+from pathlib import Path
+import os
 
 from sqlalchemy import (
     create_engine,
@@ -13,9 +15,30 @@ from sqlalchemy import (
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import declarative_base, sessionmaker, relationship
 
+def load_local_env():
+    env_path = Path.cwd() / ".env"
 
-DATABASE_URL = "postgresql://helix:configure_localmente@127.0.0.1:5433/helix"
+    if not env_path.exists():
+        return
+    
+    for line in env_path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
 
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip().strip('"').strip("'")
+
+        os.environ[key] = value
+
+load_local_env()
+
+DATABASE_URL = os.getenv(
+    "DATABASE_URL",
+    "postgresql://helix:configure_localmente@127.0.0.1:5433/helix"
+)
 
 engine = create_engine(
     DATABASE_URL,
