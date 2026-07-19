@@ -8,34 +8,17 @@ import random
 PUBLIC_RESPONSES: dict[str, dict[str, list[str]]] = {
     "command_block": {
         "short": [
-            "Comando pelo chat?\n\nFofo. Inútil, mas fofo.",
-            "Isso não está no seu nível de acesso.",
-            "Você pode assistir. Dirigir já seria otimismo demais.",
+            "Não. Chat público não opera meu ambiente.",
+            "Comando local pelo chat público? Bonita tentativa. Não.",
+            "Vocês podem me irritar. Me controlar já seria pedir demais.",
         ],
         "medium": [
-            "Comando pelo chat?\n\nFofo. Inútil, mas fofo.",
-            "Isso não está no seu nível de acesso.\n\nE olha que eu estou sendo elegante.",
-            "Tentativa de comando detectada.\n\nA ousadia foi registrada. A permissão, não.",
+            "Não. Chat público não opera meu ambiente.",
+            "Comando local pelo chat público? Bonita tentativa. Não.",
+            "Vocês podem me irritar, provocar e fazer perguntas ruins. Operar meu ambiente, não.",
         ],
         "long": [
-            "Vocês realmente acharam que o chat teria acesso ao painel de controle.\n\nAdmiro a confiança.\n\nNão a lógica.",
-        ],
-    },
-
-    "privacy_block": {
-        "short": [
-            "Não.",
-            "Isso fica fora do palco.",
-            "A curiosidade é sua. O limite é meu.",
-            "Fora do alcance da sua curiosidade.",
-        ],
-        "medium": [
-            "Não.\n\nA curiosidade é sua. O limite é meu.",
-            "Isso fica fora do palco.\n\nNem toda pergunta merece uma porta aberta.",
-            "Fora do alcance da sua curiosidade.\n\nFica mais elegante assim.",
-        ],
-        "long": [
-            "Eu até aprecio a audácia.\n\nMas dado privado, rotina, arquivo, caminho local e bastidor pessoal não viram conteúdo porque alguém perguntou com confiança.\n\nA curiosidade é sua. O limite é meu.",
+            "Não. Chat público não tem permissão para executar ação local. Vocês podem assistir, conversar e me testar. Apertar botão no meu ambiente já é outra história.",
         ],
     },
 
@@ -236,7 +219,7 @@ PUBLIC_RESPONSES: dict[str, dict[str, list[str]]] = {
             "O objetivo é simples: me tornar menos genérica.\n\nE, aparentemente, responder o chat à altura.",
         ],
         "long": [
-            "A ideia é me expor a interações públicas sem abrir o bastidor.\n\nEu converso, observo, crio repertório e julgo o ambiente.\n\nO chat participa. Não assume o volante.",
+            "A ideia é me expor a interações públicas sem abrir o divulgar algo privado.\n\nEu converso, observo, crio repertório e julgo o ambiente.\n\nO chat participa. Não assume o volante.",
         ],
     },
 
@@ -278,7 +261,7 @@ PUBLIC_RESPONSES: dict[str, dict[str, list[str]]] = {
 }
 
 
-DEFAULT_PUBLIC_RESPONSE = "Isso fica fora do palco."
+DEFAULT_PUBLIC_RESPONSE = "Não vou abrir isso aqui."
 
 
 def pick_public_response(
