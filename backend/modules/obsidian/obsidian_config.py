@@ -3,32 +3,46 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-def load_local_env () -> None:
+
+def load_local_env() -> None:
     env_path = Path.cwd() / ".env"
 
     if not env_path.exists():
         return
-    
-    for line in env_path.read_text(encoding="utf-8").splitlines():
-        
-        line = line.strip()
+
+    for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
 
         if not line or line.startswith("#") or "=" not in line:
             continue
 
         key, value = line.split("=", 1)
+
         key = key.strip()
         value = value.strip().strip('"').strip("'")
 
-        os.environ[key] = value
+        if key:
+            os.environ[key] = value
+
 
 load_local_env()
 
 
-DEFAULT_OBSIDIAN_ROOT_PATH = Path.home() / "Documents" / "Helix Vault"
+# -------------------------------------------------------------------
+# Caminhos principais
+# -------------------------------------------------------------------
+
+DEFAULT_OBSIDIAN_ROOT_PATH = (
+    Path.home()
+    / "Documents"
+    / "Helix Vault"
+)
 
 OBSIDIAN_ROOT_PATH = Path(
-    os.getenv("OBSIDIAN_ROOT_PATH", str(DEFAULT_OBSIDIAN_ROOT_PATH))
+    os.getenv(
+        "OBSIDIAN_ROOT_PATH",
+        str(DEFAULT_OBSIDIAN_ROOT_PATH),
+    )
 ).expanduser().resolve()
 
 HELIX_BRAIN_DIR = Path(
@@ -45,9 +59,46 @@ HELIX_LOGS_DIR = Path(
     )
 ).expanduser().resolve()
 
-# Compatibilidade com código antigo que ainda importa esse nome.
+
+# Compatibilidade temporária com código antigo.
+#
+# Esses nomes continuam apontando para o Brain oficial, evitando que
+# módulos antigos pesquisem toda a raiz bagunçada do vault.
 OBSIDIAN_VAULT_PATH = HELIX_BRAIN_DIR
 OBSIDIAN_VAULT_DIR = HELIX_BRAIN_DIR
+
+
+# -------------------------------------------------------------------
+# Biblioteca da Helix
+# -------------------------------------------------------------------
+
+HELIX_LIBRARY_DIR = HELIX_BRAIN_DIR / "Library"
+
+HELIX_LIBRARY_INBOX_DIR = (
+    HELIX_LIBRARY_DIR
+    / "Inbox"
+)
+
+HELIX_LIBRARY_PUBLISHED_DIR = (
+    HELIX_LIBRARY_DIR
+    / "Published"
+)
+
+
+LIBRARY_CATEGORY_FOLDERS = {
+    "language": HELIX_LIBRARY_PUBLISHED_DIR / "Language",
+    "culture": HELIX_LIBRARY_PUBLISHED_DIR / "Culture",
+    "technology": HELIX_LIBRARY_PUBLISHED_DIR / "Technology",
+    "social": HELIX_LIBRARY_PUBLISHED_DIR / "Social",
+    "research": HELIX_LIBRARY_PUBLISHED_DIR / "Research",
+    "helix": HELIX_LIBRARY_PUBLISHED_DIR / "Helix",
+    "general": HELIX_LIBRARY_PUBLISHED_DIR / "General",
+}
+
+
+# -------------------------------------------------------------------
+# Estrutura do Brain
+# -------------------------------------------------------------------
 
 BRAIN_FOLDERS = {
     "root": HELIX_BRAIN_DIR,
@@ -55,7 +106,21 @@ BRAIN_FOLDERS = {
     "projects": HELIX_BRAIN_DIR / "Projects",
     "memory": HELIX_BRAIN_DIR / "Memory",
     "reports": HELIX_BRAIN_DIR / "Reports",
+
+    "library": HELIX_LIBRARY_DIR,
+    "library_inbox": HELIX_LIBRARY_INBOX_DIR,
+    "library_published": HELIX_LIBRARY_PUBLISHED_DIR,
+
+    **{
+        f"library_{category}": folder
+        for category, folder in LIBRARY_CATEGORY_FOLDERS.items()
+    },
 }
+
+
+# -------------------------------------------------------------------
+# Estrutura dos logs
+# -------------------------------------------------------------------
 
 LOGS_FOLDERS = {
     "root": HELIX_LOGS_DIR,
@@ -67,13 +132,30 @@ LOGS_FOLDERS = {
 }
 
 
+# -------------------------------------------------------------------
+# Inicialização
+# -------------------------------------------------------------------
+
 def ensure_obsidian_structure() -> None:
-    OBSIDIAN_ROOT_PATH.mkdir(parents=True, exist_ok=True)
-    HELIX_BRAIN_DIR.mkdir(parents=True, exist_ok=True)
-    HELIX_LOGS_DIR.mkdir(parents=True, exist_ok=True)
+    """
+    Garante que a estrutura oficial do Obsidian exista.
+
+    A função apenas cria pastas ausentes. Ela não move, sobrescreve
+    ou apaga notas existentes.
+    """
+    OBSIDIAN_ROOT_PATH.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
 
     for folder in BRAIN_FOLDERS.values():
-        folder.mkdir(parents=True, exist_ok=True)
+        folder.mkdir(
+            parents=True,
+            exist_ok=True,
+        )
 
     for folder in LOGS_FOLDERS.values():
-        folder.mkdir(parents=True, exist_ok=True)
+        folder.mkdir(
+            parents=True,
+            exist_ok=True,
+        )

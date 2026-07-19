@@ -23,12 +23,14 @@ from backend.modules.library.schemas import (
 from backend.modules.library.service import (
     CandidateNotFoundError,
     InvalidCandidateStateError,
+    InvalidLibraryEntryStateError,
     LibraryEntryNotFoundError,
     LibraryPersistenceError,
     LibraryServiceError,
     approve_candidate,
     fetch_candidate,
     fetch_library_entry,
+    publish_library_entry,
     register_candidate,
     reject_candidate,
     revise_candidate,
@@ -58,7 +60,13 @@ def service_error_to_http(
             detail=str(exc),
         )
 
-    if isinstance(exc, InvalidCandidateStateError):
+    if isinstance(
+        exc,
+        (
+            InvalidCandidateStateError,
+            InvalidLibraryEntryStateError,
+        ),
+    ):
         return HTTPException(
             status_code=http_status.HTTP_409_CONFLICT,
             detail=str(exc),
@@ -237,6 +245,23 @@ def get_entry_route(
 ):
     try:
         return fetch_library_entry(
+            db=db,
+            entry_id=entry_id,
+        )
+
+    except LibraryServiceError as exc:
+        raise service_error_to_http(exc) from exc
+    
+@router.post(
+    "/entries/{entry_id}/publish",
+    response_model=LibraryEntryRead,
+)
+def publish_entry_route(
+    entry_id: int,
+    db: Session = Depends(get_db),
+):
+    try:
+        return publish_library_entry(
             db=db,
             entry_id=entry_id,
         )
