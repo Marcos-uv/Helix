@@ -1,10 +1,7 @@
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from backend.core.database import get_db, Memory
-from backend.core.memory_service import (
-    should_sync_to_obsidian,
-)
+
 from backend.core.obsidian_service import (
     OBSIDIAN_VAULT_PATH,
     HELIX_BRAIN_DIR,
@@ -15,7 +12,6 @@ from backend.core.obsidian_service import (
     log_event_to_obsidian,
     search_obsidian_notes,
     read_obsidian_note_by_path,
-    save_memory_to_obsidian,
     scan_loose_obsidian_notes,
     move_obsidian_note,
     find_possible_duplicate_notes,
@@ -23,8 +19,6 @@ from backend.core.obsidian_service import (
 )
 from backend.core.system_monitor import run_automatic_pc_checkup
 from backend.services.dashboard_service import update_helix_dashboard
-from sqlalchemy.orm import Session
-from fastapi import Depends
 
 
 router = APIRouter()
@@ -48,24 +42,28 @@ def obsidian_status():
 
         brain_folders_status = {}
 
-        for folder in BRAIN_FOLDERS:
-            folder_path = HELIX_BRAIN_DIR / folder
-            brain_folders_status[folder] = {
+        for folder_name, folder_path in BRAIN_FOLDERS.items():
+            brain_folders_status[folder_name] = {
+                "path": str(folder_path),
                 "exists": folder_path.exists(),
-                "notes_count": len(list(folder_path.glob("*.md")))
-                if folder_path.exists()
-                else 0,
+                "notes_count": (
+                    len(list(folder_path.glob("*.md")))
+                    if folder_path.exists()
+                    else 0
+                ),
             }
 
         logs_folders_status = {}
 
-        for folder in LOGS_FOLDERS:
-            folder_path = HELIX_LOGS_DIR / folder
-            logs_folders_status[folder] = {
+        for folder_name, folder_path in LOGS_FOLDERS.items():
+            logs_folders_status[folder_name] = {
+                "path": str(folder_path),
                 "exists": folder_path.exists(),
-                "notes_count": len(list(folder_path.glob("*.md")))
-                if folder_path.exists()
-                else 0,
+                "notes_count": (
+                    len(list(folder_path.glob("*.md")))
+                    if folder_path.exists()
+                    else 0
+                ),
             }
 
         brain_root_notes = (
@@ -288,84 +286,3 @@ def obsidian_dashboard_update():
             "error": str(e),
         }
 
-
-@router.post("/memories/sync-obsidian")
-def sync_memories_to_obsidian(db: Session = Depends(get_db)):
-    try:
-        memories = db.query(Memory).order_by(
-            Memory.importance.desc(),
-            Memory.created_at.desc(),
-        ).all()
-
-        synced = []
-        skipped = []
-        errors = []
-
-        for memory in memories:
-            should_sync = should_sync_to_obsidian(
-                category=memory.category,
-                owner_type=memory.owner_type,
-                importance=memory.importance,
-            )
-
-            if not should_sync:
-                skipped.append(
-                    {
-                        "id": memory.id,
-                        "reason": "Memória não atende aos critérios de sincronização.",
-                        "content": memory.content,
-                    }
-                )
-                continue
-
-            try:
-                note_path = save_memory_to_obsidian(
-                    content=memory.content,
-                    category=memory.category,
-                    owner_type=memory.owner_type,
-                    importance=memory.importance,
-                )
-
-                synced.append(
-                    {
-                        "id": memory.id,
-                        "content": memory.content,
-                        "note_path": str(note_path) if note_path else None,
-                    }
-                )
-
-            except Exception as exc:
-                errors.append(
-                    {
-                        "id": memory.id,
-                        "content": memory.content,
-                        "error": str(exc),
-                    }
-                )
-
-        try:
-            log_event_to_obsidian(
-                event="Memórias sincronizadas com o Obsidian.",
-                context="/memories/sync-obsidian",
-                details=(
-                    f"Sincronizadas: {len(synced)} | "
-                    f"Ignoradas: {len(skipped)} | "
-                    f"Erros: {len(errors)}"
-                ),
-            )
-        except Exception as log_exc:
-            print(f"Erro ao registrar evento de sincronização: {log_exc}")
-
-        return {
-            "synced_count": len(synced),
-            "skipped_count": len(skipped),
-            "error_count": len(errors),
-            "synced": synced,
-            "skipped": skipped,
-            "errors": errors,
-        }
-
-    except Exception as e:
-        return {
-            "error": str(e),
-        }
