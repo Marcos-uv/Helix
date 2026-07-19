@@ -1,9 +1,12 @@
+import asyncio
+import json
+from contextlib import suppress
 from pathlib import Path
 
 from fastapi import FastAPI, Depends, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
 
@@ -127,6 +130,58 @@ app.include_router(admin_router)
 @app.post("/chat")
 async def chat(request: ChatRequest, db: Session = Depends(get_db)):
     return await process_chat_logic(request, db)
+
+
+@app.post("/chat/stream")
+async def chat_stream(request: ChatRequest, db: Session = Depends(get_db)):
+    async def event_stream():
+        queue = asyncio.Queue()
+        streamed_any_token = False
+
+        async def on_token(token: str):
+            await queue.put(("token", token))
+
+        async def run_chat():
+            try:
+                result = await process_chat_logic(request, db, on_token=on_token)
+                await queue.put(("result", result))
+            except Exception as exc:
+                await queue.put(("error", str(exc)))
+            finally:
+                await queue.put(("done", None))
+
+        task = asyncio.create_task(run_chat())
+
+        try:
+            while True:
+                event, data = await queue.get()
+
+                if event == "done":
+                    break
+
+                if event == "token":
+                    streamed_any_token = True
+
+                payload = {"type": event, "data": data}
+
+                if event == "result":
+                    payload["streamed"] = streamed_any_token
+
+                yield json.dumps(payload, ensure_ascii=False) + "\n"
+        finally:
+            if not task.done():
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="application/x-ndjson",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 class VoiceText(BaseModel):
     text: str

@@ -11,6 +11,7 @@ const inputEl =
 const messagesEl = document.querySelector("#messages");
 const clearButtonEl = document.querySelector("#clearChat");
 const micButton = document.querySelector("#micButton");
+const commandMicButton = document.querySelector("#commandMicButton");
 
 const voiceStatusEl =
   document.querySelector("#listening-status") ||
@@ -33,9 +34,15 @@ let interactionState = "idle";
 let pendingTranscript = "";
 let commandCount = 0;
 let systemInterval = null;
+let liveMetricsInterval = null;
+let previousNetworkSample = null;
+let adaptiveNetworkPeak = 128 * 1024;
 let restartTimer = null;
+let activeRecorder = null;
+let activeRecorderStream = null;
+let recorderSafetyTimer = null;
 
-const FORCE_RECORDER_FALLBACK = true;
+const FORCE_RECORDER_FALLBACK = false;
 
 /*
   Conversas separadas:
@@ -71,6 +78,7 @@ function closeDrawer() {
 moduleMenuButton?.addEventListener("click", openModuleDrawer);
 closeModuleDrawer?.addEventListener("click", closeDrawer);
 drawerBackdrop?.addEventListener("click", closeDrawer);
+commandMicButton?.addEventListener("click", () => micButton?.click());
 
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
@@ -99,6 +107,18 @@ function setInteractionState(state, label) {
 
   setOrbMode(modes[state] || "idle");
   document.body.dataset.helixState = state;
+
+  const orbStateLabel = document.querySelector("#orbStateLabel");
+  if (orbStateLabel) {
+    const stateLabels = {
+      idle: "Helix pronta",
+      listening: "Ouvindo",
+      processing: "Pensando",
+      speaking: "Falando",
+      error: "Atenção necessária",
+    };
+    orbStateLabel.textContent = stateLabels[state] || "Pronta";
+  }
 
   if (!voiceStatusEl) return;
 
@@ -485,7 +505,8 @@ async function listenWithRecorderFallback() {
 
   recorderFallbackActive = true;
   isListening = true;
-  setInteractionState("listening", "Gravando áudio...");
+  setInteractionState("listening", "Gravando áudio... Clique novamente para enviar.");
+  micButton?.classList.add("active");
 
   let stream = null;
 
@@ -497,6 +518,8 @@ async function listenWithRecorderFallback() {
       : "audio/webm";
 
     const recorder = new MediaRecorder(stream, { mimeType });
+    activeRecorder = recorder;
+    activeRecorderStream = stream;
     const chunks = [];
 
     recorder.addEventListener("dataavailable", (event) => {
@@ -509,15 +532,24 @@ async function listenWithRecorderFallback() {
       recorder.addEventListener("stop", resolve, { once: true });
     });
 
-    recorder.start();
+    recorder.start(250);
 
-    await new Promise((resolve) => setTimeout(resolve, 5200));
+    recorderSafetyTimer = setTimeout(() => {
+      if (recorder.state === "recording") {
+        setInteractionState("processing", "Tempo máximo atingido. Transcrevendo...");
+        recorder.stop();
+      }
+    }, 15000);
 
-    recorder.stop();
     await stopped;
+
+    clearTimeout(recorderSafetyTimer);
+    recorderSafetyTimer = null;
 
     stream.getTracks().forEach((track) => track.stop());
     stream = null;
+    activeRecorder = null;
+    activeRecorderStream = null;
 
     setInteractionState("processing", "Transcrevendo...");
 
@@ -556,6 +588,10 @@ async function listenWithRecorderFallback() {
     addMessage("helix", "Não consegui gravar ou transcrever o áudio.");
     scheduleListening(1200);
   } finally {
+    clearTimeout(recorderSafetyTimer);
+    recorderSafetyTimer = null;
+    activeRecorder = null;
+    activeRecorderStream = null;
     recorderFallbackActive = false;
     isListening = false;
     micButton?.classList.remove("active");
@@ -563,6 +599,13 @@ async function listenWithRecorderFallback() {
     if (stream) {
       stream.getTracks().forEach((track) => track.stop());
     }
+  }
+}
+
+function stopRecorderFallback() {
+  if (activeRecorder?.state === "recording") {
+    setInteractionState("processing", "Transcrevendo...");
+    activeRecorder.stop();
   }
 }
 
@@ -727,7 +770,9 @@ async function startListening() {
     const micReady = await ensureMicrophoneReady();
 
     if (!micReady) {
-      setInteractionState("idle", "Clique no microfone para falar");
+      if (interactionState !== "error") {
+        setInteractionState("idle", "Clique no microfone para falar");
+      }
       return;
     }
 
@@ -740,7 +785,9 @@ async function startListening() {
   const micReady = await ensureMicrophoneReady();
 
   if (!micReady) {
-    setInteractionState("idle", "Clique no microfone para falar");
+    if (interactionState !== "error") {
+      setInteractionState("idle", "Clique no microfone para falar");
+    }
     return;
   }
 
@@ -790,6 +837,11 @@ async function startListening() {
 }
 
 function stopListening() {
+  if (recorderFallbackActive) {
+    stopRecorderFallback();
+    return;
+  }
+
   if (!recognition || !isListening) return;
 
   try {
@@ -800,6 +852,12 @@ function stopListening() {
 }
 
 function toggleLiveMode() {
+  if (recorderFallbackActive) {
+    liveMode = false;
+    stopRecorderFallback();
+    return;
+  }
+
   liveMode = !liveMode;
 
   if (liveMode) {
@@ -848,17 +906,80 @@ function updateCommandCount() {
 }
 
 function startSystemMonitor() {
-  if (systemInterval) return;
+  if (systemInterval || liveMetricsInterval) return;
 
   fetchSystemMetrics();
+  fetchLiveCommandMetrics();
   systemInterval = setInterval(fetchSystemMetrics, 5000);
+  liveMetricsInterval = setInterval(fetchLiveCommandMetrics, 1200);
 }
 
 function stopSystemMonitor() {
-  if (!systemInterval) return;
-
-  clearInterval(systemInterval);
+  if (systemInterval) clearInterval(systemInterval);
+  if (liveMetricsInterval) clearInterval(liveMetricsInterval);
   systemInterval = null;
+  liveMetricsInterval = null;
+  previousNetworkSample = null;
+}
+
+async function fetchLiveCommandMetrics() {
+  try {
+    const response = await fetch(`${API_BASE_URL}/system/metrics/live`, {
+      cache: "no-store",
+    });
+
+    if (!response.ok) throw new Error("Erro ao buscar métricas ao vivo");
+
+    const data = await response.json();
+    const cpuPercent = Number(data.cpu?.percent || 0);
+    const memoryPercent = Number(data.memory?.percent || 0);
+
+    updateText("#cpuMini", `${cpuPercent.toFixed(0)}%`);
+    updateText("#memoryMini", `${memoryPercent.toFixed(0)}%`);
+    updateBar("#cpuBar", cpuPercent);
+    updateBar("#ramBar", memoryPercent);
+    updateLiveNetwork(data.network);
+  } catch (error) {
+    console.warn("Métricas rápidas temporariamente indisponíveis:", error);
+  }
+}
+
+function updateLiveNetwork(network) {
+  const now = Date.now();
+  const sent = Number(network?.bytes_sent || 0);
+  const received = Number(network?.bytes_recv || 0);
+
+  if (previousNetworkSample) {
+    const elapsedSeconds = Math.max((now - previousNetworkSample.time) / 1000, 0.1);
+    const sentPerSecond = Math.max(0, sent - previousNetworkSample.sent) / elapsedSeconds;
+    const receivedPerSecond = Math.max(0, received - previousNetworkSample.received) / elapsedSeconds;
+    const totalPerSecond = sentPerSecond + receivedPerSecond;
+
+    adaptiveNetworkPeak = Math.max(
+      128 * 1024,
+      totalPerSecond,
+      adaptiveNetworkPeak * 0.94
+    );
+
+    const rawActivityPercent = Math.min(100, (totalPerSecond / adaptiveNetworkPeak) * 100);
+    const activityPercent = totalPerSecond > 0 ? Math.max(4, rawActivityPercent) : 0;
+    updateBar("#networkMini", activityPercent);
+    updateText("#networkUsage", formatTransferRate(totalPerSecond));
+  }
+
+  previousNetworkSample = { sent, received, time: now };
+}
+
+function formatTransferRate(bytesPerSecond) {
+  if (bytesPerSecond >= 1024 * 1024) {
+    return `${(bytesPerSecond / (1024 * 1024)).toFixed(1)} MB/s`;
+  }
+
+  if (bytesPerSecond >= 1024) {
+    return `${(bytesPerSecond / 1024).toFixed(0)} KB/s`;
+  }
+
+  return `${Math.round(bytesPerSecond)} B/s`;
 }
 
 async function fetchSystemMetrics() {

@@ -9,6 +9,9 @@ const providerSelect = document.getElementById("providerSelect");
 const conversationListEl = document.getElementById("conversationList");
 const sidebarToggleBtn = document.getElementById("sidebarToggleBtn");
 const chatApp = document.querySelector(".chat-app");
+const sidebarEl = document.querySelector(".sidebar");
+const sidebarCloseBtn = document.getElementById("sidebarCloseBtn");
+const chatSidebarBackdrop = document.getElementById("chatSidebarBackdrop");
 
 const moduleMenuButton = document.getElementById("moduleMenuButton");
 const closeModuleDrawer = document.getElementById("closeModuleDrawer");
@@ -16,6 +19,7 @@ const moduleDrawer = document.getElementById("moduleDrawer");
 const drawerBackdrop = document.getElementById("drawerBackdrop");
 
 const CHAT_ENDPOINT = "/chat";
+const CHAT_STREAM_ENDPOINT = "/chat/stream";
 const CONVERSATIONS_ENDPOINT = "/conversations";
 
 let hasStarted = false;
@@ -216,6 +220,36 @@ async function fakeStreamText(element, text) {
   scrollToBottom();
 }
 
+async function readChatStream(response, onEvent) {
+  if (!response.body) {
+    throw new Error("O navegador não disponibilizou o corpo do streaming.");
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder("utf-8");
+  let buffer = "";
+
+  while (true) {
+    const { value, done } = await reader.read();
+    buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+
+    const lines = buffer.split("\n");
+    buffer = lines.pop() || "";
+
+    for (const line of lines) {
+      if (line.trim()) {
+        onEvent(JSON.parse(line));
+      }
+    }
+
+    if (done) break;
+  }
+
+  if (buffer.trim()) {
+    onEvent(JSON.parse(buffer));
+  }
+}
+
 /* =========================
    PAYLOAD / RESPOSTA
 ========================= */
@@ -361,7 +395,7 @@ async function sendMessage(message) {
   const fallbackModel = payload.model || modelInput?.value.trim() || "";
 
   try {
-    const response = await fetch(CHAT_ENDPOINT, {
+    const response = await fetch(CHAT_STREAM_ENDPOINT, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -374,25 +408,54 @@ async function sendMessage(message) {
       throw new Error(errorText || `Erro HTTP ${response.status}`);
     }
 
-    const data = await response.json();
+    const helixBubble = createMessage("helix", "");
+    addMessageMeta(helixBubble, fallbackProvider, fallbackModel);
 
-    if (data.conversation_id) {
-      saveChatConversationId(data.conversation_id);
+    let streamedText = "";
+    let finalData = null;
+    let streamError = null;
+
+    await readChatStream(response, (event) => {
+      if (event.type === "token") {
+        streamedText += String(event.data || "");
+
+        const meta = helixBubble.querySelector(".message-meta");
+        helixBubble.textContent = streamedText;
+
+        if (meta) {
+          helixBubble.prepend(meta);
+        }
+
+        scrollToBottom();
+      } else if (event.type === "result") {
+        finalData = event.data;
+      } else if (event.type === "error") {
+        streamError = String(event.data || "Falha durante o streaming.");
+      }
+    });
+
+    if (streamError) {
+      throw new Error(streamError);
     }
 
-    const answer = extractResponseText(data);
+    if (!finalData) {
+      throw new Error("O streaming terminou sem uma resposta final.");
+    }
 
-    const responseProvider = data.provider || fallbackProvider;
-    const responseModel = data.model || fallbackModel;
+    if (finalData.conversation_id) {
+      saveChatConversationId(finalData.conversation_id);
+    }
 
-    const helixBubble = createMessage("helix", "");
+    const answer = extractResponseText(finalData);
+    const responseProvider = finalData.provider || fallbackProvider;
+    const responseModel = finalData.model || fallbackModel;
 
-    addMessageMeta(helixBubble, responseProvider, responseModel);
-
-    await fakeStreamText(
+    renderMarkdown(
       helixBubble,
-      answer || "Não recebi resposta do backend."
+      answer || streamedText || "Não recebi resposta do backend."
     );
+    addMessageMeta(helixBubble, responseProvider, responseModel);
+    scrollToBottom();
 
     await loadConversations();
   } catch (error) {
@@ -739,9 +802,38 @@ async function renameConversation(conversationId, currentTitle) {
 if (sidebarToggleBtn && chatApp) {
   sidebarToggleBtn.addEventListener("click", () => {
     closeAllConversationMenus();
+
+    if (window.innerWidth <= 980) {
+      setMobileSidebarOpen(
+        !document.body.classList.contains("sidebar-mobile-open")
+      );
+      return;
+    }
+
+    setMobileSidebarOpen(false);
     chatApp.classList.toggle("sidebar-collapsed");
   });
 }
+
+function setMobileSidebarOpen(isOpen) {
+  document.body.classList.toggle("sidebar-mobile-open", Boolean(isOpen));
+  sidebarToggleBtn?.setAttribute("aria-expanded", String(Boolean(isOpen)));
+}
+
+sidebarCloseBtn?.addEventListener("click", () => setMobileSidebarOpen(false));
+chatSidebarBackdrop?.addEventListener("click", () => setMobileSidebarOpen(false));
+
+window.addEventListener("resize", () => {
+  if (window.innerWidth > 980) {
+    setMobileSidebarOpen(false);
+  }
+});
+
+messagesEl?.addEventListener("click", () => {
+  if (window.innerWidth <= 980) {
+    setMobileSidebarOpen(false);
+  }
+});
 
 document.addEventListener("click", () => {
   closeAllConversationMenus();

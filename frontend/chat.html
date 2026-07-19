@@ -6,7 +6,7 @@
 
   <title>Helix Chat</title>
 
-  <link rel="stylesheet" href="./chat.css?v=helix-chat-command-02" />
+  <link rel="stylesheet" href="./chat.css?v=helix-chat-command-05" />
 
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 </head>
@@ -28,52 +28,28 @@
       </div>
 
       <nav class="drawer-nav">
-        <a href="./index.html">
-          <span>01</span>
+        <a href="./index.html" title="Command Center" aria-label="Command Center">
+          <span class="drawer-icon"><svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9h-6v-6h-4v6H4Z"/></svg></span>
           <strong>Command Center</strong>
           <small>Tela principal</small>
         </a>
 
-        <a class="active" href="./chat.html">
-          <span>02</span>
+        <a class="active" href="./chat.html" title="Chat" aria-label="Chat">
+          <span class="drawer-icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4Z"/><path d="M8 9h8M8 12h5"/></svg></span>
           <strong>Chat</strong>
           <small>Conversas completas</small>
         </a>
 
-        <a href="./system/system.html">
-          <span>03</span>
+        <a href="./system/system.html" title="Sistema" aria-label="Sistema">
+          <span class="drawer-icon"><svg viewBox="0 0 24 24"><path d="M4 17V9m5 8V5m5 12v-7m5 7V7"/></svg></span>
           <strong>Sistema</strong>
           <small>Hardware e processos</small>
         </a>
 
-        <a href="./system/system.html">
-          <span>04</span>
+        <a href="./system/system.html?view=diagnostic" title="Diagnóstico" aria-label="Diagnóstico">
+          <span class="drawer-icon"><svg viewBox="0 0 24 24"><path d="M4 12h4l2-5 4 10 2-5h4"/><circle cx="12" cy="12" r="9"/></svg></span>
           <strong>Diagnóstico</strong>
           <small>Análise operacional</small>
-        </a>
-
-        <a href="#">
-          <span>05</span>
-          <strong>Apps</strong>
-          <small>Scanner e abertura de programas</small>
-        </a>
-
-        <a href="#">
-          <span>06</span>
-          <strong>Memória</strong>
-          <small>PostgreSQL, Obsidian e contexto</small>
-        </a>
-
-        <a href="#">
-          <span>07</span>
-          <strong>Web</strong>
-          <small>Acesso externo e pesquisa</small>
-        </a>
-
-        <a href="#">
-          <span>08</span>
-          <strong>Configurações</strong>
-          <small>Preferências do Helix</small>
         </a>
       </nav>
     </aside>
@@ -97,6 +73,8 @@
             <h1>HELIX</h1>
             <p>Chat Interface</p>
           </div>
+
+          <button id="sidebarCloseBtn" class="sidebar-close-btn" type="button" aria-label="Fechar conversas">×</button>
         </div>
 
         <button id="newChatBtn" class="new-chat-btn" type="button">
@@ -124,12 +102,23 @@
         </div>
       </aside>
 
+      <button id="chatSidebarBackdrop" class="chat-sidebar-backdrop" type="button" aria-label="Fechar menu de conversas"></button>
+
       <section class="chat-main">
         <header class="chat-header">
+          <button
+            id="sidebarToggleBtn"
+            class="sidebar-toggle-btn"
+            type="button"
+            title="Alternar barra lateral"
+            aria-label="Alternar barra lateral"
+          >
+            ☰
+          </button>
+
           <div class="chat-title-block">
-            <span>HELIX CHAT</span>
             <h2>Conversa operacional</h2>
-            <p>Comandos, perguntas, memória e execução assistida.</p>
+            <p>Helix</p>
           </div>
 
           <div class="chat-header-actions">
@@ -193,11 +182,15 @@
               ➤
             </button>
           </form>
+
+          <p class="composer-disclaimer">
+            A Helix pode cometer erros. Confira informações importantes.
+          </p>
         </section>
       </section>
     </section>
   </main>
 
-  <script src="./chat.js?v=helix-chat-command-02"></script>
+  <script src="./chat.js?v=helix-chat-command-04"></script>
 </body>
 </html>

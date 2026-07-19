@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import platform
 import socket
@@ -8,6 +9,11 @@ from datetime import datetime
 from typing import Any
 
 import psutil
+
+
+# Inicializa o contador não bloqueante do psutil. As leituras seguintes passam a
+# representar o intervalo desde a chamada anterior, sem pausar a requisição.
+psutil.cpu_percent(interval=None)
 
 
 def _gb(value: float | int | None) -> float | None:
@@ -658,5 +664,97 @@ def get_system_detail() -> dict[str, Any]:
         "readiness": readiness,
         "status": status,
         "recommendations": recommendations,
+        "generated_at": datetime.now().isoformat(),
+    }
+
+
+def get_gpu_live_metrics() -> dict[str, Any]:
+    """Lê contadores de desempenho da GPU expostos nativamente pelo Windows."""
+    command = r"""
+[PSCustomObject]@{
+  engines = @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine -ErrorAction SilentlyContinue | Select-Object Name, UtilizationPercentage)
+  adapters = @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdapterMemory -ErrorAction SilentlyContinue | Select-Object Name, DedicatedUsage)
+} | ConvertTo-Json -Depth 4 -Compress
+""".strip()
+
+    output = _run_powershell(command)
+
+    if not output:
+        return {
+            "usage_percent": None,
+            "dedicated_usage_gb": None,
+            "temperature_c": None,
+        }
+
+    try:
+        data = json.loads(output)
+        engines = data.get("engines") or []
+        adapters = data.get("adapters") or []
+
+        if isinstance(engines, dict):
+            engines = [engines]
+
+        if isinstance(adapters, dict):
+            adapters = [adapters]
+
+        relevant_engines = [
+            engine
+            for engine in engines
+            if any(
+                marker in str(engine.get("Name") or "").lower()
+                for marker in ("engtype_3d", "engtype_compute")
+            )
+        ]
+
+        usage = sum(
+            float(engine.get("UtilizationPercentage") or 0)
+            for engine in relevant_engines
+        )
+        dedicated_bytes = sum(
+            float(adapter.get("DedicatedUsage") or 0)
+            for adapter in adapters
+        )
+
+        return {
+            "usage_percent": round(max(0, min(100, usage)), 1),
+            "dedicated_usage_gb": _gb(dedicated_bytes),
+            "temperature_c": None,
+        }
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return {
+            "usage_percent": None,
+            "dedicated_usage_gb": None,
+            "temperature_c": None,
+        }
+
+
+def get_live_metrics() -> dict[str, Any]:
+    """Snapshot leve para a animação do dashboard, sem inventário ou processos."""
+    memory = psutil.virtual_memory()
+    frequency = psutil.cpu_freq()
+    network = psutil.net_io_counters()
+    gpu = get_gpu_live_metrics()
+
+    return {
+        "cpu": {
+            "percent": round(psutil.cpu_percent(interval=None), 1),
+            "frequency_mhz": round(frequency.current, 0) if frequency else None,
+            "physical_cores": psutil.cpu_count(logical=False),
+            "logical_cores": psutil.cpu_count(logical=True),
+        },
+        "memory": {
+            "percent": memory.percent,
+            "total_gb": _gb(memory.total),
+            "used_gb": _gb(memory.used),
+            "available_gb": _gb(memory.available),
+            "free_gb": _gb(memory.available),
+        },
+        "gpu": gpu,
+        "network": {
+            "bytes_sent": network.bytes_sent,
+            "bytes_recv": network.bytes_recv,
+            "packets_sent": network.packets_sent,
+            "packets_recv": network.packets_recv,
+        },
         "generated_at": datetime.now().isoformat(),
     }

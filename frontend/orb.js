@@ -14,8 +14,8 @@ const center = {
   y: canvas.height / 2,
 };
 
-const POINTS = 210;
-const RADIUS = 205;
+const POINTS = 270;
+const RADIUS = 178;
 
 const points = [];
 
@@ -45,6 +45,15 @@ for (let i = 0; i < 60; i += 1) {
     alpha: 0.12 + Math.random() * 0.32,
   });
 }
+
+const flowFilaments = Array.from({ length: 38 }, (_, index) => ({
+  side: index % 2 === 0 ? 1 : -1,
+  spread: 72 + (index % 19) * 8.4,
+  phase: index * 0.73,
+  speed: 0.16 + (index % 7) * 0.018,
+  alpha: 0.12 + (index % 5) * 0.025,
+  width: index % 6 === 0 ? 1.55 : 0.82,
+}));
 
 const state = {
   speed: 0.0038,
@@ -370,14 +379,106 @@ function drawOrbitParticles(time, pulse) {
   ctx.shadowBlur = 0;
 }
 
+function drawFlowFilaments(time, pulse) {
+  const colors = getModeColor();
+  const activity = 1 + state.audio * 1.8 + (window.HELIX_ORB_MODE === "processing" ? 0.45 : 0);
+
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.globalCompositeOperation = "screen";
+
+  flowFilaments.forEach((filament, index) => {
+    const drift = Math.sin(time * filament.speed + filament.phase) * 18 * activity;
+    const edgeY = center.y + filament.side * (filament.spread + drift * 0.3);
+    const innerY = center.y + filament.side * (96 + Math.sin(time * 0.22 + filament.phase) * 28);
+    const sweep = Math.sin(time * 0.12 + filament.phase) * 44;
+    const startX = center.x - 365;
+    const endX = center.x + 365;
+
+    const gradient = ctx.createLinearGradient(startX, 0, endX, 0);
+    gradient.addColorStop(0, `rgba(${colors.primary}, 0)`);
+    gradient.addColorStop(0.18, `rgba(${colors.primary}, ${filament.alpha * (0.55 + state.ringAlpha)})`);
+    gradient.addColorStop(0.5, `rgba(${colors.secondary}, ${filament.alpha * 1.35 * (0.55 + state.ringAlpha)})`);
+    gradient.addColorStop(0.82, `rgba(${colors.primary}, ${filament.alpha * (0.55 + state.ringAlpha)})`);
+    gradient.addColorStop(1, `rgba(${colors.primary}, 0)`);
+
+    ctx.beginPath();
+    ctx.moveTo(startX, edgeY + sweep * 0.45);
+    ctx.bezierCurveTo(
+      center.x - 250,
+      edgeY - sweep,
+      center.x - 150,
+      innerY + drift,
+      center.x,
+      innerY
+    );
+    ctx.bezierCurveTo(
+      center.x + 150,
+      innerY - drift,
+      center.x + 250,
+      edgeY + sweep,
+      endX,
+      edgeY - sweep * 0.45
+    );
+    ctx.strokeStyle = gradient;
+    ctx.lineWidth = filament.width + state.audio * 0.55;
+    ctx.shadowBlur = index % 6 === 0 ? 16 : 6;
+    ctx.shadowColor = `rgba(${colors.primary}, 0.42)`;
+    ctx.stroke();
+  });
+
+  ctx.restore();
+  ctx.shadowBlur = 0;
+}
+
+function drawOrganicHalo(time, pulse) {
+  const colors = getModeColor();
+  const baseRadius = 208 * pulse;
+
+  ctx.save();
+  ctx.translate(center.x, center.y);
+  ctx.globalCompositeOperation = "screen";
+
+  for (let layer = 0; layer < 3; layer += 1) {
+    ctx.beginPath();
+    for (let step = 0; step <= 180; step += 1) {
+      const angle = (step / 180) * Math.PI * 2;
+      const ripple =
+        Math.sin(angle * (3 + layer) + time * (0.18 + layer * 0.03)) * (8 + layer * 3) +
+        Math.cos(angle * 7 - time * 0.14 + layer) * 4;
+      const radius = baseRadius + layer * 22 + ripple;
+      const x = Math.cos(angle) * radius;
+      const y = Math.sin(angle) * radius * 0.88;
+      if (step === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.strokeStyle = `rgba(${colors.primary}, ${0.15 - layer * 0.025})`;
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
 function projectPoints(time, pulse) {
   return points.map((point) => {
-    let rotated = rotateY(point, rotation);
+    const activity = state.audio * 0.9 + (window.HELIX_ORB_MODE === "processing" ? 0.35 : 0);
+    const waveX = Math.sin(time * 0.72 + point.y * 0.018 + point.offset) * (5 + activity * 12);
+    const waveY = Math.cos(time * 0.58 + point.z * 0.016 + point.offset) * (4 + activity * 10);
+    const waveZ = Math.sin(time * 0.64 + point.x * 0.015) * (7 + activity * 14);
+
+    let rotated = rotateY({
+      ...point,
+      x: point.x + waveX,
+      y: point.y + waveY,
+      z: point.z + waveZ,
+    }, rotation);
     rotated = rotateX(rotated, Math.sin(rotation * 0.42) * 0.24);
     rotated = rotateZ(rotated, Math.cos(rotation * 0.24) * 0.08);
 
     const perspective = 520 / (520 + rotated.z);
-    const nodeBreath = 1 + Math.sin(time * 1.5 + point.offset) * 0.055;
+    const nodeBreath = 1 + Math.sin(time * 1.16 + point.offset) * (0.045 + activity * 0.04);
 
     return {
       x: center.x + rotated.x * perspective * pulse * nodeBreath,
@@ -527,17 +628,15 @@ function draw() {
 
   rotation += state.speed;
 
-  drawBackgroundGlow(time, pulse);
-  drawScanningBeam(time, pulse);
-  drawHudTicks(time, pulse);
-  drawOrbitParticles(time, pulse);
+  drawFlowFilaments(time, pulse);
+  drawOrganicHalo(time, pulse);
+  drawOrbitParticles(time, pulse * 0.72);
 
   const projected = projectPoints(time, pulse);
 
   drawConnections(projected);
   drawNodes(projected, time);
   drawCore(time);
-  drawStatusGlyphs(time, pulse);
 
   requestAnimationFrame(draw);
 }

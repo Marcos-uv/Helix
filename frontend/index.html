@@ -6,7 +6,7 @@
 
   <title>Helix Core</title>
 
-  <link rel="stylesheet" href="./style.css?v=helix-command-center-07" />
+  <link rel="stylesheet" href="./style.css?v=helix-command-center-11" />
 </head>
 
 <body>
@@ -26,52 +26,28 @@
       </div>
 
       <nav class="drawer-nav">
-        <a class="active" href="./index.html">
-          <span>01</span>
+        <a class="active" href="./index.html" title="Command Center" aria-label="Command Center">
+          <span class="drawer-icon"><svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9h-6v-6h-4v6H4Z"/></svg></span>
           <strong>Command Center</strong>
           <small>Tela principal</small>
         </a>
 
-        <a href="./chat.html">
-          <span>02</span>
+        <a href="./chat.html" title="Chat" aria-label="Chat">
+          <span class="drawer-icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4Z"/><path d="M8 9h8M8 12h5"/></svg></span>
           <strong>Chat</strong>
           <small>Conversas completas</small>
         </a>
 
-        <a href="./system/system.html">
-          <span>03</span>
+        <a href="./system/system.html" title="Sistema" aria-label="Sistema">
+          <span class="drawer-icon"><svg viewBox="0 0 24 24"><path d="M4 17V9m5 8V5m5 12v-7m5 7V7"/></svg></span>
           <strong>Sistema</strong>
           <small>Hardware e processos</small>
         </a>
 
-        <a href="./system/system.html">
-          <span>04</span>
+        <a href="./system/system.html?view=diagnostic" title="Diagnóstico" aria-label="Diagnóstico">
+          <span class="drawer-icon"><svg viewBox="0 0 24 24"><path d="M4 12h4l2-5 4 10 2-5h4"/><circle cx="12" cy="12" r="9"/></svg></span>
           <strong>Diagnóstico</strong>
           <small>Análise operacional</small>
-        </a>
-
-        <a href="#">
-          <span>05</span>
-          <strong>Apps</strong>
-          <small>Scanner e abertura de programas</small>
-        </a>
-
-        <a href="#">
-          <span>06</span>
-          <strong>Memória</strong>
-          <small>PostgreSQL, Obsidian e contexto</small>
-        </a>
-
-        <a href="#">
-          <span>07</span>
-          <strong>Web</strong>
-          <small>Acesso externo e pesquisa</small>
-        </a>
-
-        <a href="#">
-          <span>08</span>
-          <strong>Configurações</strong>
-          <small>Preferências do Helix</small>
         </a>
       </nav>
     </aside>
@@ -266,9 +242,10 @@
 
       <section class="center-core">
         <div class="core-title">
+          <span class="core-eyebrow"><i></i> Núcleo operacional</span>
           <h2>HELIX</h2>
           <strong>CORE</strong>
-          <p>Assistente de Inteligência</p>
+          <p>Presença digital pronta para ouvir</p>
         </div>
 
         <div class="orb-zone">
@@ -284,6 +261,11 @@
           <div class="crosshair vertical"></div>
         </div>
 
+        <div class="orb-state-card" aria-live="polite">
+          <span class="orb-state-dot"></span>
+          <strong id="orbStateLabel">Helix pronta</strong>
+        </div>
+
         <form id="coreCommandForm" class="core-command">
           <input
             id="coreCommandInput"
@@ -292,7 +274,10 @@
             autocomplete="off"
           />
 
-          <button type="submit">+</button>
+          <button id="commandMicButton" class="command-mic-button" type="button" aria-label="Usar microfone" title="Usar microfone">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Zm-5 9a5 5 0 0 0 10 0M12 17v4m-3 0h6"/></svg>
+          </button>
+          <button type="submit" aria-label="Enviar comando">↑</button>
         </form>
       </section>
 
@@ -453,7 +438,7 @@
     </footer>
   </main>
 
-  <script src="./orb.js?v=helix-command-center-orb-02"></script>
-  <script src="./script.js?v=helix-command-center-11"></script>
+  <script src="./orb.js?v=helix-command-center-orb-05"></script>
+  <script src="./script.js?v=helix-command-center-17"></script>
 </body>
 </html>

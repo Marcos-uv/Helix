@@ -19,6 +19,25 @@ class GPTProvider(AIProvider):
             messages=messages,
         )
 
-        print(f"✅ Modelo retornado pela OpenAI: {response.model}")
+        print(f"Modelo retornado pela OpenAI: {response.model}")
 
         return response.choices[0].message.content
+
+    async def generate_stream(self, messages, **kwargs):
+        model = kwargs.get("model", "gpt-5-mini")
+
+        print(f"Streaming enviado para OpenAI: {model}")
+
+        stream = await self.client.chat.completions.create(
+            model=model,
+            messages=messages,
+            stream=True,
+        )
+
+        async for event in stream:
+            if not event.choices:
+                continue
+
+            content = event.choices[0].delta.content
+            if content:
+                yield content
