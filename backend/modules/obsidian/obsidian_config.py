@@ -25,16 +25,29 @@ def load_local_env () -> None:
 load_local_env()
 
 
-DEFAULT_OBSIDIAN_VAULT_PATH = Path.home() / "Documents" / "Helix Vault"
+DEFAULT_OBSIDIAN_ROOT_PATH = Path.home() / "Documents" / "Helix Vault"
 
-OBSIDIAN_VAULT_PATH = Path(
-    os.getenv("OBSIDIAN_VAULT_PATH", str(DEFAULT_OBSIDIAN_VAULT_PATH))
-).expanduser()
+OBSIDIAN_ROOT_PATH = Path(
+    os.getenv("OBSIDIAN_ROOT_PATH", str(DEFAULT_OBSIDIAN_ROOT_PATH))
+).expanduser().resolve()
 
-OBSIDIAN_VAULT_DIR = OBSIDIAN_VAULT_PATH
+HELIX_BRAIN_DIR = Path(
+    os.getenv(
+        "OBSIDIAN_BRAIN_PATH",
+        str(OBSIDIAN_ROOT_PATH / "Helix Brain 1.0"),
+    )
+).expanduser().resolve()
 
-HELIX_BRAIN_DIR = OBSIDIAN_VAULT_PATH / "Helix Brain 1.0"
-HELIX_LOGS_DIR = OBSIDIAN_VAULT_PATH / "Helix Logs"
+HELIX_LOGS_DIR = Path(
+    os.getenv(
+        "OBSIDIAN_LOGS_PATH",
+        str(OBSIDIAN_ROOT_PATH / "Helix Logs"),
+    )
+).expanduser().resolve()
+
+# Compatibilidade com código antigo que ainda importa esse nome.
+OBSIDIAN_VAULT_PATH = HELIX_BRAIN_DIR
+OBSIDIAN_VAULT_DIR = HELIX_BRAIN_DIR
 
 BRAIN_FOLDERS = {
     "root": HELIX_BRAIN_DIR,
@@ -55,7 +68,7 @@ LOGS_FOLDERS = {
 
 
 def ensure_obsidian_structure() -> None:
-    OBSIDIAN_VAULT_PATH.mkdir(parents=True, exist_ok=True)
+    OBSIDIAN_ROOT_PATH.mkdir(parents=True, exist_ok=True)
     HELIX_BRAIN_DIR.mkdir(parents=True, exist_ok=True)
     HELIX_LOGS_DIR.mkdir(parents=True, exist_ok=True)
 

@@ -30,11 +30,6 @@ from backend.modules.obsidian.note_templates import (
     append_index_link,
 )
 
-from backend.modules.obsidian.memory_notes import (
-    save_decision_note,
-    save_system_rule_note,
-    save_memory_to_obsidian,
-)
 
 from backend.modules.obsidian.log_writer import (
     log_command_to_obsidian,
