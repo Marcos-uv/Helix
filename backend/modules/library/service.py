@@ -33,6 +33,11 @@ from backend.modules.library.repository import (
     list_candidates,
     list_library_entries,
     update_candidate,
+    mark_library_entry_published,
+)
+from backend.modules.library.obsidian_publisher import (
+    ObsidianPublishError,
+    publish_entry_markdown,
 )
 
 
@@ -53,6 +58,9 @@ class LibraryPersistenceError(LibraryServiceError):
 
 class LibraryEntryNotFoundError(LibraryServiceError):
     """A entrada consolidada solicitada não foi encontrada."""
+
+class InvalidLibraryEntryStateError(LibraryServiceError):
+    """O estado atual da entrada não permite a operação."""
 
 
 def register_candidate(
@@ -383,3 +391,81 @@ def search_library_entries(
         limit=limit,
         offset=offset,
     )
+
+def publish_library_entry(
+    db: Session,
+    entry_id: int,
+) -> LibraryEntry:
+    """
+    Publica uma entrada aprovada no Obsidian.
+
+    Uma entrada já publicada pode ser publicada novamente. Nesse caso,
+    o mesmo obsidian_path é reutilizado e o arquivo é atualizado.
+    """
+    entry = get_library_entry_by_id(
+        db=db,
+        entry_id=entry_id,
+    )
+
+    if entry is None:
+        raise LibraryEntryNotFoundError(
+            f"Entrada da biblioteca {entry_id} não encontrada.",
+        )
+
+    if entry.status not in {
+        "approved",
+        "published",
+    }:
+        raise InvalidLibraryEntryStateError(
+            f"A entrada está no estado '{entry.status}' "
+            "e não pode ser publicada.",
+        )
+
+    try:
+        relative_path = publish_entry_markdown(entry)
+
+        mark_library_entry_published(
+            db=db,
+            entry=entry,
+            obsidian_path=relative_path,
+        )
+
+        db.commit()
+
+        persisted_entry = get_library_entry_by_id(
+            db=db,
+            entry_id=entry.id,
+        )
+
+        if persisted_entry is None:
+            raise LibraryPersistenceError(
+                "A entrada foi publicada, mas não pôde ser recuperada.",
+            )
+
+        return persisted_entry
+
+    except ObsidianPublishError as exc:
+        db.rollback()
+
+        raise LibraryServiceError(
+            str(exc),
+        ) from exc
+
+    except SQLAlchemyError as exc:
+        db.rollback()
+
+        raise LibraryPersistenceError(
+            "O arquivo foi processado, mas não foi possível "
+            "registrar a publicação no banco.",
+        ) from exc
+
+    except LibraryServiceError:
+        db.rollback()
+        raise
+
+    except Exception as exc:
+        db.rollback()
+
+        raise LibraryServiceError(
+            "Ocorreu um erro inesperado durante a publicação.",
+        ) from exc

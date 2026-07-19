@@ -1,5 +1,6 @@
 from __future__ import annotations
 from sqlalchemy.orm import Session, selectinload
+from datetime import datetime
 
 from backend.models.library import (
     KnowledgeCandidate,
@@ -249,3 +250,19 @@ def get_library_entry_by_candidate_id(
         )
         .first()
     )
+
+def mark_library_entry_published(
+    db: Session,
+    entry: LibraryEntry,
+    *,
+    obsidian_path: str,
+) -> LibraryEntry:
+    entry.status = "published"
+    entry.obsidian_path = obsidian_path
+    entry.published_at = datetime.utcnow()
+
+    db.add(entry)
+    db.flush()
+    db.refresh(entry)
+
+    return entry
