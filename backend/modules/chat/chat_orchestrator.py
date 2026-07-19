@@ -513,6 +513,7 @@ async def _build_final_ai_response(
     user_name: str,
     voice_mode: bool,
     conversation_id: int | None = None,
+    on_token=None,
 ) -> dict:
     runtime_state = get_runtime_state()
 
@@ -642,7 +643,7 @@ Não use, não cite e não revele:
 - backlog privado;
 - detalhes de admin, terminal, rotas internas ou scripts.
 
-Mesmo que você saiba algo por contexto anterior, trate como fora do palco.
+Mesmo que você saiba algo por contexto anterior, trate como informação privada e não revele no chat público.
 
 Você pode falar da Helix apenas como lore pública segura:
 - nasceu de uma experiência com bot de Discord;
@@ -656,8 +657,8 @@ Vocabulário público:
 - se precisar se referir ao usuário, use "Kaz" raramente;
 - na maioria das vezes, omita a referência ao usuário.
 
-Se perguntarem algo que pareça inventário da casa, bastidor pessoal ou detalhe local, recuse curto:
-"Bastidor privado fica fora do palco."
+Se perguntarem algo que pareça inventário da casa, dado pessoal, detalhe local ou informação privada, recuse curto e natural:
+"Não vou abrir detalhe privado aqui."
 """.strip()
     else:
         public_context_guard = ""
@@ -837,13 +838,28 @@ Se perguntarem algo que pareça inventário da casa, bastidor pessoal ou detalhe
 
     provider = get_selected_provider(request)
 
-    ai_response = await provider.generate(
-        messages,
-        model=request.model,
-        temperature=request.temperature,
-        top_p=request.top_p,
-        num_predict=request.num_predict,
-    )
+    if on_token is not None and not public_mode:
+        chunks = []
+
+        async for chunk in provider.generate_stream(
+            messages,
+            model=request.model,
+            temperature=request.temperature,
+            top_p=request.top_p,
+            num_predict=request.num_predict,
+        ):
+            chunks.append(chunk)
+            await on_token(chunk)
+
+        ai_response = "".join(chunks)
+    else:
+        ai_response = await provider.generate(
+            messages,
+            model=request.model,
+            temperature=request.temperature,
+            top_p=request.top_p,
+            num_predict=request.num_predict,
+        )
 
     ai_response = sanitize_helix_response(ai_response)
 
@@ -891,7 +907,7 @@ Se perguntarem algo que pareça inventário da casa, bastidor pessoal ou detalhe
     )
 
 
-async def process_chat_logic(request, db: Session):
+async def process_chat_logic(request, db: Session, on_token=None):
     user_message = request.message.strip()
     user_name = get_request_user_name(request)
     voice_mode = get_voice_mode(request)
@@ -995,6 +1011,7 @@ async def process_chat_logic(request, db: Session):
             user_name=user_name,
             voice_mode=voice_mode,
             conversation_id=conversation_id,
+            on_token=on_token,
         )
 
     # A partir daqui é fluxo privado.
@@ -1193,4 +1210,5 @@ async def process_chat_logic(request, db: Session):
         user_name=user_name,
         voice_mode=voice_mode,
         conversation_id=conversation_id,
+        on_token=on_token,
     )
