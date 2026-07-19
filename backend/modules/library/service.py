@@ -23,6 +23,18 @@ from backend.modules.library.schemas import (
     LibraryEntryCreate,
 )
 
+from backend.modules.library.repository import (
+    create_candidate,
+    create_library_entry,
+    create_library_source,
+    get_candidate_by_id,
+    get_library_entry_by_candidate_id,
+    get_library_entry_by_id,
+    list_candidates,
+    list_library_entries,
+    update_candidate,
+)
+
 
 class LibraryServiceError(RuntimeError):
     """Erro geral da camada de serviço da biblioteca."""
@@ -38,6 +50,9 @@ class InvalidCandidateStateError(LibraryServiceError):
 
 class LibraryPersistenceError(LibraryServiceError):
     """Falha ao persistir uma operação da biblioteca."""
+
+class LibraryEntryNotFoundError(LibraryServiceError):
+    """A entrada consolidada solicitada não foi encontrada."""
 
 
 def register_candidate(
@@ -299,3 +314,72 @@ def approve_candidate(
         raise LibraryServiceError(
             "Ocorreu um erro inesperado durante a aprovação.",
         ) from exc
+
+def fetch_candidate(
+    db: Session,
+    candidate_id: int,
+) -> KnowledgeCandidate:
+    candidate = get_candidate_by_id(
+        db=db,
+        candidate_id=candidate_id,
+    )
+
+    if candidate is None:
+        raise CandidateNotFoundError(
+            f"Candidato {candidate_id} não encontrado.",
+        )
+
+    return candidate
+
+
+def search_candidates(
+    db: Session,
+    *,
+    status: str | None = None,
+    category: str | None = None,
+    source_type: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> list[KnowledgeCandidate]:
+    return list_candidates(
+        db=db,
+        status=status,
+        category=category,
+        source_type=source_type,
+        limit=limit,
+        offset=offset,
+    )
+
+
+def fetch_library_entry(
+    db: Session,
+    entry_id: int,
+) -> LibraryEntry:
+    entry = get_library_entry_by_id(
+        db=db,
+        entry_id=entry_id,
+    )
+
+    if entry is None:
+        raise LibraryEntryNotFoundError(
+            f"Entrada da biblioteca {entry_id} não encontrada.",
+        )
+
+    return entry
+
+
+def search_library_entries(
+    db: Session,
+    *,
+    status: str | None = None,
+    category: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> list[LibraryEntry]:
+    return list_library_entries(
+        db=db,
+        status=status,
+        category=category,
+        limit=limit,
+        offset=offset,
+    )
