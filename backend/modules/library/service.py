@@ -21,6 +21,9 @@ from backend.modules.library.schemas import (
     KnowledgeCandidateCreate,
     KnowledgeCandidateUpdate,
     LibraryEntryCreate,
+    LibraryEntryUpdate,
+    InboxImportItem,
+    InboxScanResult,
 )
 
 from backend.modules.library.repository import (
@@ -34,10 +37,19 @@ from backend.modules.library.repository import (
     list_library_entries,
     update_candidate,
     mark_library_entry_published,
+    update_library_entry,
+    get_candidate_by_source,
 )
 from backend.modules.library.obsidian_publisher import (
     ObsidianPublishError,
     publish_entry_markdown,
+)
+
+from backend.modules.library.obsidian_inbox import (
+    InboxNoteError,
+    discover_inbox_notes,
+    move_note_to_processed,
+    parse_inbox_note,
 )
 
 
@@ -469,3 +481,239 @@ def publish_library_entry(
         raise LibraryServiceError(
             "Ocorreu um erro inesperado durante a publicação.",
         ) from exc
+
+def revise_library_entry(
+    db: Session,
+    entry_id: int,
+    data: LibraryEntryUpdate,
+) -> LibraryEntry:
+    entry = get_library_entry_by_id(
+        db=db,
+        entry_id=entry_id,
+    )
+
+    if entry is None:
+        raise LibraryEntryNotFoundError(
+            f"Entrada da biblioteca {entry_id} não encontrada.",
+        )
+
+    if entry.status in {
+        "archived",
+    }:
+        raise InvalidLibraryEntryStateError(
+            f"A entrada está no estado '{entry.status}' "
+            "e não pode ser editada.",
+        )
+
+    changes = data.model_dump(
+        exclude_unset=True,
+    )
+
+    content_fields = {
+        "title",
+        "content",
+        "category",
+    }
+
+    publication_changed = any(
+        field in changes
+        and changes[field] != getattr(entry, field)
+        for field in content_fields
+    )
+
+    try:
+        updated_entry = update_library_entry(
+            db=db,
+            entry=entry,
+            data=data,
+        )
+
+        if publication_changed:
+            updated_entry.status = "approved"
+            updated_entry.published_at = None
+
+            db.add(updated_entry)
+            db.flush()
+
+        db.commit()
+
+        persisted_entry = get_library_entry_by_id(
+            db=db,
+            entry_id=entry_id,
+        )
+
+        if persisted_entry is None:
+            raise LibraryPersistenceError(
+                "A entrada foi editada, mas não pôde ser recuperada.",
+            )
+
+        return persisted_entry
+
+    except SQLAlchemyError as exc:
+        db.rollback()
+
+        raise LibraryPersistenceError(
+            "Não foi possível atualizar a entrada da biblioteca.",
+        ) from exc
+
+    except LibraryServiceError:
+        db.rollback()
+        raise
+
+    except Exception as exc:
+        db.rollback()
+
+        raise LibraryServiceError(
+            "Ocorreu um erro inesperado durante a edição da entrada.",
+        ) from exc
+
+def scan_obsidian_inbox(
+    db: Session,
+) -> InboxScanResult:
+    notes = discover_inbox_notes()
+
+    items: list[InboxImportItem] = []
+    imported = 0
+    duplicates = 0
+    errors = 0
+
+    for note_path in notes:
+        try:
+            parsed = parse_inbox_note(
+                note_path,
+            )
+
+            existing_candidate = get_candidate_by_source(
+                db=db,
+                source_type="obsidian_inbox",
+                source_reference=parsed.source_reference,
+            )
+
+            if existing_candidate is not None:
+                move_note_to_processed(
+                    note_path,
+                )
+
+                duplicates += 1
+
+                items.append(
+                    InboxImportItem(
+                        filename=note_path.name,
+                        source_reference=parsed.source_reference,
+                        status="duplicate",
+                        candidate_id=existing_candidate.id,
+                        message=(
+                            "A nota já havia sido importada."
+                        ),
+                    )
+                )
+
+                continue
+
+            candidate_data = KnowledgeCandidateCreate(
+                subject=parsed.title,
+                content=parsed.content,
+                category=parsed.category,
+                source_type="obsidian_inbox",
+                source_reference=parsed.source_reference,
+                confidence=parsed.confidence,
+                details={
+                    "origin": "obsidian_inbox",
+                    "original_filename": note_path.name,
+                },
+            )
+
+            candidate = create_candidate(
+                db=db,
+                data=candidate_data,
+            )
+
+            db.commit()
+            db.refresh(candidate)
+
+            try:
+                move_note_to_processed(
+                    note_path,
+                )
+
+            except InboxNoteError as exc:
+                items.append(
+                    InboxImportItem(
+                        filename=note_path.name,
+                        source_reference=parsed.source_reference,
+                        status="imported",
+                        candidate_id=candidate.id,
+                        message=(
+                            "O candidato foi criado, mas a nota "
+                            f"não pôde ser movida: {exc}"
+                        ),
+                    )
+                )
+
+                imported += 1
+                continue
+
+            imported += 1
+
+            items.append(
+                InboxImportItem(
+                    filename=note_path.name,
+                    source_reference=parsed.source_reference,
+                    status="imported",
+                    candidate_id=candidate.id,
+                    message="Nota importada com sucesso.",
+                )
+            )
+
+        except (
+            InboxNoteError,
+            ValueError,
+        ) as exc:
+            db.rollback()
+            errors += 1
+
+            items.append(
+                InboxImportItem(
+                    filename=note_path.name,
+                    source_reference=note_path.name,
+                    status="error",
+                    message=str(exc),
+                )
+            )
+
+        except SQLAlchemyError as exc:
+            db.rollback()
+            errors += 1
+
+            items.append(
+                InboxImportItem(
+                    filename=note_path.name,
+                    source_reference=note_path.name,
+                    status="error",
+                    message=(
+                        "Não foi possível registrar o candidato "
+                        "no banco de dados."
+                    ),
+                )
+            )
+
+        except Exception as exc:
+            db.rollback()
+            errors += 1
+
+            items.append(
+                InboxImportItem(
+                    filename=note_path.name,
+                    source_reference=note_path.name,
+                    status="error",
+                    message=f"Erro inesperado: {exc}",
+                )
+            )
+
+    return InboxScanResult(
+        scanned=len(notes),
+        imported=imported,
+        duplicates=duplicates,
+        errors=errors,
+        items=items,
+    )

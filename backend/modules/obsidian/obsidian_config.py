@@ -59,11 +59,6 @@ HELIX_LOGS_DIR = Path(
     )
 ).expanduser().resolve()
 
-
-# Compatibilidade temporária com código antigo.
-#
-# Esses nomes continuam apontando para o Brain oficial, evitando que
-# módulos antigos pesquisem toda a raiz bagunçada do vault.
 OBSIDIAN_VAULT_PATH = HELIX_BRAIN_DIR
 OBSIDIAN_VAULT_DIR = HELIX_BRAIN_DIR
 
@@ -77,6 +72,11 @@ HELIX_LIBRARY_DIR = HELIX_BRAIN_DIR / "Library"
 HELIX_LIBRARY_INBOX_DIR = (
     HELIX_LIBRARY_DIR
     / "Inbox"
+)
+
+HELIX_LIBRARY_PROCESSED_DIR = (
+    HELIX_LIBRARY_INBOX_DIR
+    / "Processed"
 )
 
 HELIX_LIBRARY_PUBLISHED_DIR = (
@@ -110,6 +110,7 @@ BRAIN_FOLDERS = {
     "library": HELIX_LIBRARY_DIR,
     "library_inbox": HELIX_LIBRARY_INBOX_DIR,
     "library_published": HELIX_LIBRARY_PUBLISHED_DIR,
+    "library_processed": HELIX_LIBRARY_PROCESSED_DIR,
 
     **{
         f"library_{category}": folder
@@ -159,3 +160,4 @@ def ensure_obsidian_structure() -> None:
             parents=True,
             exist_ok=True,
         )
+

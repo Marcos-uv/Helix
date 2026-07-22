@@ -388,3 +388,22 @@ class CandidateRejectionRequest(BaseModel):
 
         cleaned = value.strip()
         return cleaned or None
+
+class InboxImportItem(BaseModel):
+    filename: str
+    source_reference: str
+    status: Literal[
+        "imported",
+        "duplicate",
+        "error",
+    ]
+    candidate_id: int | None = None
+    message: str | None = None
+
+
+class InboxScanResult(BaseModel):
+    scanned: int
+    imported: int
+    duplicates: int
+    errors: int
+    items: list[InboxImportItem]
