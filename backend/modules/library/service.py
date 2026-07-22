@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
+import hashlib
 
 from backend.models.library import (
     KnowledgeCandidate,
@@ -24,6 +25,8 @@ from backend.modules.library.schemas import (
     LibraryEntryUpdate,
     InboxImportItem,
     InboxScanResult,
+    TwitchObservationRequest,
+    TwitchObservationResult,
 )
 
 from backend.modules.library.repository import (
@@ -717,3 +720,111 @@ def scan_obsidian_inbox(
         errors=errors,
         items=items,
     )
+
+TWITCH_LEARNING_PREFIXES = (
+    "!aprender ",
+    "!registrar ",
+    "!learn ",
+)
+
+
+def observe_twitch_message(
+    db: Session,
+    data: TwitchObservationRequest,
+) -> TwitchObservationResult:
+    raw_message = data.message.strip()
+    normalized_message = raw_message.lower()
+
+    matched_prefix = next(
+        (
+            prefix
+            for prefix in TWITCH_LEARNING_PREFIXES
+            if normalized_message.startswith(prefix)
+        ),
+        None,
+    )
+
+    if matched_prefix is None:
+        return TwitchObservationResult(
+            accepted=False,
+            message=(
+                "A mensagem não possui um gatilho "
+                "de aprendizado reconhecido."
+            ),
+        )
+
+    candidate_content = raw_message[
+        len(matched_prefix):
+    ].strip()
+
+    if len(candidate_content) < 10:
+        return TwitchObservationResult(
+            accepted=False,
+            message=(
+                "O conteúdo informado é curto demais "
+                "para virar candidato."
+            ),
+        )
+
+    fingerprint_source = (
+        f"{data.channel.lower()}|"
+        f"{data.username.lower()}|"
+        f"{candidate_content.lower()}"
+    )
+
+    fingerprint = hashlib.sha256(
+        fingerprint_source.encode("utf-8"),
+    ).hexdigest()[:24]
+
+    source_reference = (
+        f"twitch:{data.channel.lower()}:{fingerprint}"
+    )
+
+    existing_candidate = get_candidate_by_source(
+        db=db,
+        source_type="twitch_chat",
+        source_reference=source_reference,
+    )
+
+    if existing_candidate is not None:
+        return TwitchObservationResult(
+            accepted=False,
+            candidate_id=existing_candidate.id,
+            message="Essa observação já foi registrada.",
+        )
+
+    try:
+        candidate = create_candidate(
+            db=db,
+            data=KnowledgeCandidateCreate(
+                subject=candidate_content[:255],
+                content=candidate_content,
+                category="language",
+                source_type="twitch_chat",
+                source_reference=source_reference,
+                confidence=0.35,
+                details={
+                    "origin": "twitch_chat",
+                    "channel": data.channel,
+                    "username": data.username,
+                    "raw_message": raw_message,
+                    "trigger": matched_prefix.strip(),
+                },
+            ),
+        )
+
+        db.commit()
+        db.refresh(candidate)
+
+        return TwitchObservationResult(
+            accepted=True,
+            candidate_id=candidate.id,
+            message="A observação foi registrada como candidata.",
+        )
+
+    except SQLAlchemyError as exc:
+        db.rollback()
+
+        raise LibraryPersistenceError(
+            "Não foi possível registrar a observação da Twitch.",
+        ) from exc
