@@ -162,21 +162,30 @@ def update_library_entry(
     entry: LibraryEntry,
     data: LibraryEntryUpdate,
 ) -> LibraryEntry:
-    changes = data.model_dump(exclude_unset=True)
+    changes = data.model_dump(
+        exclude_unset=True,
+    )
 
-    content_changed = any(
+    content_fields = {
+        "title",
+        "content",
+        "category",
+    }
+
+    version_changed = any(
         field in changes
-        for field in {
-            "title",
-            "content",
-            "category",
-        }
+        and changes[field] != getattr(entry, field)
+        for field in content_fields
     )
 
     for field, value in changes.items():
-        setattr(entry, field, value)
+        setattr(
+            entry,
+            field,
+            value,
+        )
 
-    if content_changed:
+    if version_changed:
         entry.version += 1
 
     db.add(entry)
@@ -266,3 +275,18 @@ def mark_library_entry_published(
     db.refresh(entry)
 
     return entry
+
+def get_candidate_by_source(
+    db: Session,
+    *,
+    source_type: str,
+    source_reference: str,
+) -> KnowledgeCandidate | None:
+    return (
+        db.query(KnowledgeCandidate)
+        .filter(
+            KnowledgeCandidate.source_type == source_type,
+            KnowledgeCandidate.source_reference == source_reference,
+        )
+        .first()
+    )

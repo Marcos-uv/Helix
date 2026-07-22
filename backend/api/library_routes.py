@@ -14,11 +14,13 @@ from backend.modules.library.schemas import (
     CandidateApprovalRequest,
     CandidateRejectionRequest,
     CandidateStatus,
+    InboxScanResult,
     KnowledgeCandidateCreate,
     KnowledgeCandidateRead,
     KnowledgeCandidateUpdate,
     LibraryEntryRead,
     LibraryEntryStatus,
+    LibraryEntryUpdate,
 )
 from backend.modules.library.service import (
     CandidateNotFoundError,
@@ -34,6 +36,8 @@ from backend.modules.library.service import (
     register_candidate,
     reject_candidate,
     revise_candidate,
+    revise_library_entry,
+    scan_obsidian_inbox,
     search_candidates,
     search_library_entries,
 )
@@ -72,7 +76,10 @@ def service_error_to_http(
             detail=str(exc),
         )
 
-    if isinstance(exc, LibraryPersistenceError):
+    if isinstance(
+        exc,
+        LibraryPersistenceError,
+    ):
         return HTTPException(
             status_code=http_status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=str(exc),
@@ -83,6 +90,10 @@ def service_error_to_http(
         detail=str(exc),
     )
 
+
+# -------------------------------------------------------------------
+# Candidates
+# -------------------------------------------------------------------
 
 @router.post(
     "/candidates",
@@ -114,8 +125,15 @@ def list_candidates_route(
     ),
     category: str | None = None,
     source_type: str | None = None,
-    limit: int = Query(default=50, ge=1, le=200),
-    offset: int = Query(default=0, ge=0),
+    limit: int = Query(
+        default=50,
+        ge=1,
+        le=200,
+    ),
+    offset: int = Query(
+        default=0,
+        ge=0,
+    ),
     db: Session = Depends(get_db),
 ):
     return search_candidates(
@@ -212,6 +230,10 @@ def reject_candidate_route(
         raise service_error_to_http(exc) from exc
 
 
+# -------------------------------------------------------------------
+# Library entries
+# -------------------------------------------------------------------
+
 @router.get(
     "/entries",
     response_model=list[LibraryEntryRead],
@@ -222,8 +244,15 @@ def list_entries_route(
         alias="status",
     ),
     category: str | None = None,
-    limit: int = Query(default=50, ge=1, le=200),
-    offset: int = Query(default=0, ge=0),
+    limit: int = Query(
+        default=50,
+        ge=1,
+        le=200,
+    ),
+    offset: int = Query(
+        default=0,
+        ge=0,
+    ),
     db: Session = Depends(get_db),
 ):
     return search_library_entries(
@@ -251,7 +280,34 @@ def get_entry_route(
 
     except LibraryServiceError as exc:
         raise service_error_to_http(exc) from exc
-    
+
+
+@router.patch(
+    "/entries/{entry_id}",
+    response_model=LibraryEntryRead,
+)
+def update_entry_route(
+    entry_id: int,
+    request: LibraryEntryUpdate,
+    db: Session = Depends(get_db),
+):
+    if not request.model_fields_set:
+        raise HTTPException(
+            status_code=http_status.HTTP_400_BAD_REQUEST,
+            detail="Nenhuma alteração foi informada.",
+        )
+
+    try:
+        return revise_library_entry(
+            db=db,
+            entry_id=entry_id,
+            data=request,
+        )
+
+    except LibraryServiceError as exc:
+        raise service_error_to_http(exc) from exc
+
+
 @router.post(
     "/entries/{entry_id}/publish",
     response_model=LibraryEntryRead,
@@ -264,6 +320,26 @@ def publish_entry_route(
         return publish_library_entry(
             db=db,
             entry_id=entry_id,
+        )
+
+    except LibraryServiceError as exc:
+        raise service_error_to_http(exc) from exc
+
+
+# -------------------------------------------------------------------
+# Obsidian Inbox
+# -------------------------------------------------------------------
+
+@router.post(
+    "/inbox/scan",
+    response_model=InboxScanResult,
+)
+def scan_inbox_route(
+    db: Session = Depends(get_db),
+):
+    try:
+        return scan_obsidian_inbox(
+            db=db,
         )
 
     except LibraryServiceError as exc:
