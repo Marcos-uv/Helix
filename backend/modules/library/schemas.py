@@ -407,3 +407,42 @@ class InboxScanResult(BaseModel):
     duplicates: int
     errors: int
     items: list[InboxImportItem]
+
+class TwitchObservationRequest(BaseModel):
+    username: str = Field(
+        min_length=1,
+        max_length=100,
+    )
+    channel: str = Field(
+        min_length=1,
+        max_length=100,
+    )
+    message: str = Field(
+        min_length=1,
+        max_length=2000,
+    )
+
+    @field_validator(
+        "username",
+        "channel",
+        "message",
+    )
+    @classmethod
+    def strip_twitch_text(
+        cls,
+        value: str,
+    ) -> str:
+        cleaned = value.strip()
+
+        if not cleaned:
+            raise ValueError(
+                "O valor não pode ficar vazio.",
+            )
+
+        return cleaned
+
+
+class TwitchObservationResult(BaseModel):
+    accepted: bool
+    candidate_id: int | None = None
+    message: str

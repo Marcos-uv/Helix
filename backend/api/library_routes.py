@@ -21,6 +21,8 @@ from backend.modules.library.schemas import (
     LibraryEntryRead,
     LibraryEntryStatus,
     LibraryEntryUpdate,
+    TwitchObservationRequest,
+    TwitchObservationResult,
 )
 from backend.modules.library.service import (
     CandidateNotFoundError,
@@ -40,6 +42,7 @@ from backend.modules.library.service import (
     scan_obsidian_inbox,
     search_candidates,
     search_library_entries,
+    observe_twitch_message,
 )
 
 
@@ -340,6 +343,23 @@ def scan_inbox_route(
     try:
         return scan_obsidian_inbox(
             db=db,
+        )
+
+    except LibraryServiceError as exc:
+        raise service_error_to_http(exc) from exc
+
+@router.post(
+    "/twitch/observe",
+    response_model=TwitchObservationResult,
+)
+def observe_twitch_route(
+    request: TwitchObservationRequest,
+    db: Session = Depends(get_db),
+):
+    try:
+        return observe_twitch_message(
+            db=db,
+            data=request,
         )
 
     except LibraryServiceError as exc:
