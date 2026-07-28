@@ -18,7 +18,7 @@ _coqui_tts = None
 
 
 # =========================
-# 🔧 LOAD .ENV MANUAL
+#  LOAD .ENV MANUAL
 # =========================
 def _load_dotenv() -> None:
     env_path = Path(__file__).resolve().parents[2] / ".env"
@@ -51,42 +51,94 @@ def _env_enabled(name: str, default: bool = True) -> bool:
 
 
 # =========================
-# 🔊 PLAYER DE ÁUDIO
+#  PLAYER DE ÁUDIO
 # =========================
-def _play_audio_file(audio_path: str) -> None:
-    script = """
-Add-Type -AssemblyName PresentationCore
-$player = New-Object System.Windows.Media.MediaPlayer
-$player.Open([System.Uri]::new($args[0]))
+def _play_audio_file(audio_path: str) -> bool:
+    script = r"""
+param(
+    [string]$AudioPath
+)
 
-while (-not $player.NaturalDuration.HasTimeSpan) {
-    Start-Sleep -Milliseconds 50
+Add-Type -AssemblyName PresentationCore
+
+if (-not $AudioPath) {
+    Write-Error "Caminho do áudio veio vazio."
+    exit 1
 }
 
+if (-not (Test-Path $AudioPath)) {
+    Write-Error "Arquivo de áudio não encontrado: $AudioPath"
+    exit 1
+}
+
+$player = New-Object System.Windows.Media.MediaPlayer
+$uri = New-Object System.Uri($AudioPath)
+$player.Open($uri)
+
+$timeout = 0
+
+while (-not $player.NaturalDuration.HasTimeSpan -and $timeout -lt 100) {
+    Start-Sleep -Milliseconds 50
+    $timeout++
+}
+
+if (-not $player.NaturalDuration.HasTimeSpan) {
+    $player.Close()
+    Write-Error "Não foi possível carregar a duração do áudio."
+    exit 1
+}
+
+$player.Volume = 1.0
 $player.Play()
+
 $duration = $player.NaturalDuration.TimeSpan.TotalMilliseconds
-Start-Sleep -Milliseconds ([int]($duration + 250))
+Start-Sleep -Milliseconds ([int]($duration + 500))
+
 $player.Close()
 """
 
-    subprocess.run(
-        [
-            "powershell",
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-Command",
-            script,
-            audio_path,
-        ],
-        check=False,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+    script_file = tempfile.NamedTemporaryFile(
+        delete=False,
+        suffix=".ps1",
+        mode="w",
+        encoding="utf-8",
     )
 
+    try:
+        script_file.write(script)
+        script_file.close()
+
+        result = subprocess.run(
+            [
+                "powershell",
+                "-STA",
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                script_file.name,
+                audio_path,
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+
+        if result.returncode != 0:
+            print("❌ Erro ao tocar áudio:")
+            print(result.stderr.strip() or result.stdout.strip())
+            return False
+
+        return True
+
+    finally:
+        try:
+            Path(script_file.name).unlink(missing_ok=True)
+        except OSError:
+            pass
 
 # =========================
-# 🔊 EDGE TTS
+#  EDGE TTS
 # =========================
 def _speak_with_edge_tts(text: str) -> bool:
     _load_dotenv()
@@ -107,12 +159,15 @@ def _speak_with_edge_tts(text: str) -> bool:
             print("❌ Edge TTS não gerou arquivo de áudio")
             return False
 
-        _play_audio_file(str(audio_path))
+        played = _play_audio_file(str(audio_path))
 
         try:
             Path(audio_path).unlink(missing_ok=True)
         except OSError:
             pass
+
+        if not played:
+            return False
 
         print("✅ Voz usada: Edge TTS")
         return True
@@ -121,9 +176,8 @@ def _speak_with_edge_tts(text: str) -> bool:
         print(f"❌ Erro Edge TTS: {e}")
         return False
 
-
 # =========================
-# 🔊 COQUI TTS OFFLINE
+#  COQUI TTS OFFLINE
 # =========================
 def _get_coqui_tts():
     global _coqui_tts
@@ -181,7 +235,7 @@ def _speak_with_coqui(text: str) -> bool:
 
 
 # =========================
-# 🔊 PYTTSX3 FALLBACK FINAL
+#  PYTTSX3 FALLBACK FINAL
 # =========================
 def _get_tts_engine():
     engine = pyttsx3.init()
@@ -212,7 +266,7 @@ def _speak_with_pyttsx3(text: str) -> None:
 
 
 # =========================
-# 🎤 FUNÇÃO PRINCIPAL DE FALA
+#  FUNÇÃO PRINCIPAL DE FALA
 # =========================
 def speak_text(text: str) -> None:
     clean_text = " ".join(str(text).split())
@@ -247,7 +301,7 @@ def speak_text(text: str) -> None:
 
 
 # =========================
-# 🎧 STT MICROFONE
+#  STT MICROFONE
 # =========================
 def listen_and_transcribe(duration: int = 5) -> str:
     try:
@@ -280,7 +334,7 @@ def listen_and_transcribe(duration: int = 5) -> str:
 
 
 # =========================
-# 🎧 STT ARQUIVO DE ÁUDIO
+#  STT ARQUIVO DE ÁUDIO
 # =========================
 def transcribe_audio_file(file_path: str) -> str:
     try:

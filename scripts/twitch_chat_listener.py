@@ -3,9 +3,14 @@ from __future__ import annotations
 import os
 import socket
 import ssl
+import sys
 from pathlib import Path
 
 import requests
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
 
 def load_local_env() -> None:
@@ -32,6 +37,18 @@ def load_local_env() -> None:
 
 
 load_local_env()
+
+def speak_helix_response(text: str) -> None:
+    if not text:
+        return
+
+    try:
+        from backend.core.voice_handler import speak_text
+
+        speak_text(text)
+
+    except Exception as exc:
+        print(f"[TTS indisponivel] {exc}")
 
 
 TWITCH_BOT_TOKEN = os.getenv("TWITCH_BOT_TOKEN")
@@ -354,7 +371,7 @@ def main() -> None:
             if not line:
                 continue
 
-            print(f"[RAW] {line}")
+            #print(f"[RAW] {line}")
 
             if line.startswith("PING"):
                 twitch_socket.send(
@@ -403,13 +420,7 @@ def main() -> None:
             )
 
             if helix_response:
-                print(
-                    "[Saída pública temporária]",
-                )
-
-                print(
-                    helix_response,
-                )
+                speak_helix_response(helix_response)
 
     try:
         twitch_socket.close()
