@@ -21,7 +21,6 @@ def is_temporal_history_question(message: str) -> bool:
         "resumo de ontem",
         "nossa conversa de ontem",
         "conversa de ontem",
-        "ontem",
 
         "o que falamos hoje",
         "o que conversamos hoje",
