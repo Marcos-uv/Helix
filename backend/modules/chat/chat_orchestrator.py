@@ -1044,8 +1044,9 @@ async def process_chat_logic(request, db: Session, on_token=None):
                 print(f"Erro ao registrar conversa reflexa no Obsidian: {exc}")
 
             return build_chat_response(reflex_response, request, conversation_id)
-
-    if is_temporal_history_question(user_message):
+        
+    is_public_chat = getattr(request, "context_mode", None) == "public_chat"
+    if not is_public_chat and is_temporal_history_question(user_message):
         result = await build_temporal_history_response(
             request=request,
             db=db,
