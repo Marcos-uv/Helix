@@ -74,16 +74,6 @@
         <span class="version">v1.0.0</span>
       </div>
 
-      <div class="top-line">
-        <span></span>
-        <strong></strong>
-      </div>
-
-      <div class="window-controls">
-        <button type="button" aria-label="Minimizar">—</button>
-        <button type="button" aria-label="Maximizar">□</button>
-        <button type="button" aria-label="Fechar">×</button>
-      </div>
     </header>
 
     <section class="command-layout">
@@ -129,85 +119,24 @@
               </div>
             </div>
 
-            <div class="input-level">
-              <small>Nível de entrada</small>
-
-              <div class="level-dots">
-                <span></span>
-                <span></span>
-                <span></span>
-                <span></span>
-                <span></span>
-                <span></span>
-                <span></span>
-                <span></span>
-                <span></span>
-                <span></span>
-                <span></span>
-                <span></span>
-                <span></span>
-                <span></span>
-                <span></span>
-                <span></span>
-                <span></span>
-                <span></span>
-                <span></span>
-                <span></span>
+            <div class="voice-volume">
+              <div class="voice-volume__label">
+                <label for="voiceVolume">Volume da voz</label>
+                <output id="voiceVolumeValue" for="voiceVolume">95%</output>
               </div>
+
+              <input
+                id="voiceVolume"
+                class="voice-volume__range"
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                value="95"
+                aria-label="Volume da voz da Helix"
+              >
             </div>
           </div>
-        </section>
-
-        <section class="panel chat-preview-panel">
-          <div class="panel-header">
-            <h2>Chat Helix</h2>
-            <span>Online</span>
-          </div>
-
-          <div class="mini-chat">
-            <div class="chat-line helix">
-              <div class="avatar">H</div>
-
-              <div>
-                <div class="chat-meta">
-                  <strong>Helix</strong>
-                  <span>14:04:02</span>
-                </div>
-
-                <p>Sistemas normais. Como posso ajudar você hoje?</p>
-              </div>
-            </div>
-
-            <div class="chat-line user">
-              <div class="avatar user-icon">U</div>
-
-              <div>
-                <div class="chat-meta">
-                  <strong>Você</strong>
-                  <span>14:04:08</span>
-                </div>
-
-                <p>Analise o impacto do sistema atual.</p>
-              </div>
-            </div>
-
-            <div class="chat-line helix">
-              <div class="avatar">H</div>
-
-              <div>
-                <div class="chat-meta">
-                  <strong>Helix</strong>
-                  <span>14:04:11</span>
-                </div>
-
-                <p>Análise iniciada. Coletando dados e avaliando módulos ativos...</p>
-              </div>
-            </div>
-          </div>
-
-          <a class="mini-chat-link" href="./chat.html">
-            Abrir chat completo
-          </a>
         </section>
 
         <section class="panel quick-panel">
@@ -222,19 +151,19 @@
               <strong>Ver Sistema</strong>
             </a>
 
-            <a href="./system/system.html">
-              <span>✣</span>
-              <strong>Mapa Neural</strong>
+            <a href="./system/system.html?view=processes&amp;rev=10">
+              <span>☷</span>
+              <strong>Processos</strong>
             </a>
 
-            <a href="./system/system.html">
+            <a href="./system/system.html?view=diagnostic&amp;rev=10">
               <span>◎</span>
-              <strong>Impacto</strong>
+              <strong>Diagnóstico</strong>
             </a>
 
             <a href="./chat.html">
-              <span>▤</span>
-              <strong>Relatório</strong>
+              <span>◇</span>
+              <strong>Abrir Chat</strong>
             </a>
           </div>
         </section>
@@ -282,29 +211,6 @@
       </section>
 
       <aside class="right-stack">
-        <section class="panel session-panel">
-          <div class="panel-header">
-            <h2>Sessão</h2>
-            <span>Ativa</span>
-          </div>
-
-          <div class="info-list">
-            <div>
-              <span>Status</span>
-              <strong>Ativa</strong>
-            </div>
-
-            <div>
-              <span>Ligado desde</span>
-              <strong id="uptime">--</strong>
-            </div>
-
-            <div>
-              <span>Horário</span>
-              <strong id="clock">--:--:--</strong>
-            </div>
-          </div>
-        </section>
 
         <section class="panel system-panel">
           <div class="panel-header">
@@ -364,40 +270,7 @@
             <strong id="systemLoadText">Nominal</strong>
           </div>
         </section>
-
-        <section class="panel activity-panel">
-          <div class="panel-header">
-            <h2>Atividade Recente</h2>
-            <span>Logs</span>
-          </div>
-
-          <div class="activity-list" id="processList">
-            <div>
-              <span>14:04:02</span>
-              <p>Impact scan concluído</p>
-            </div>
-
-            <div>
-              <span>14:03:47</span>
-              <p>Coleta de dados iniciada</p>
-            </div>
-
-            <div>
-              <span>14:03:15</span>
-              <p>Comando recebido</p>
-            </div>
-
-            <div>
-              <span>14:02:58</span>
-              <p>Sessão iniciada</p>
-            </div>
-          </div>
-
-          <a class="activity-button" href="./system/system.html">
-            Ver toda atividade
-          </a>
-        </section>
-      </aside>
+</aside>
     </section>
 
     <section class="hidden-legacy">
@@ -442,3 +315,5 @@
   <script src="./script.js?v=helix-command-center-17"></script>
 </body>
 </html>
+
+

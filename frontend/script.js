@@ -12,6 +12,8 @@ const messagesEl = document.querySelector("#messages");
 const clearButtonEl = document.querySelector("#clearChat");
 const micButton = document.querySelector("#micButton");
 const commandMicButton = document.querySelector("#commandMicButton");
+const voiceVolumeEl = document.querySelector("#voiceVolume");
+const voiceVolumeValueEl = document.querySelector("#voiceVolumeValue");
 
 const voiceStatusEl =
   document.querySelector("#listening-status") ||
@@ -41,6 +43,13 @@ let restartTimer = null;
 let activeRecorder = null;
 let activeRecorderStream = null;
 let recorderSafetyTimer = null;
+let activeTtsAudio = null;
+
+const storedVoiceVolume = localStorage.getItem("helix_voice_volume");
+const parsedVoiceVolume = storedVoiceVolume === null ? Number.NaN : Number(storedVoiceVolume);
+let voiceVolume = Number.isFinite(parsedVoiceVolume)
+  ? Math.min(1, Math.max(0, parsedVoiceVolume))
+  : 0.95;
 
 const FORCE_RECORDER_FALLBACK = false;
 
@@ -60,6 +69,37 @@ let chatConversationId =
 
 window.HELIX_ORB_MODE = "idle";
 window.HELIX_AUDIO_LEVEL = 0;
+
+function renderVoiceVolume() {
+  const percent = Math.round(voiceVolume * 100);
+
+  if (voiceVolumeEl) {
+    voiceVolumeEl.value = String(percent);
+    voiceVolumeEl.style.setProperty("--volume-fill", `${percent}%`);
+  }
+
+  if (voiceVolumeValueEl) {
+    voiceVolumeValueEl.value = `${percent}%`;
+    voiceVolumeValueEl.textContent = `${percent}%`;
+  }
+}
+
+function setVoiceVolume(value) {
+  voiceVolume = Math.min(1, Math.max(0, Number(value) || 0));
+  localStorage.setItem("helix_voice_volume", String(voiceVolume));
+
+  if (activeTtsAudio) {
+    activeTtsAudio.volume = voiceVolume;
+  }
+
+  renderVoiceVolume();
+}
+
+voiceVolumeEl?.addEventListener("input", (event) => {
+  setVoiceVolume(Number(event.target.value) / 100);
+});
+
+renderVoiceVolume();
 
 /* =========================
    DRAWER / MENU
@@ -293,7 +333,7 @@ function speakFallback(text) {
   utterance.lang = "pt-BR";
   utterance.rate = 0.94;
   utterance.pitch = 0.98;
-  utterance.volume = 0.95;
+  utterance.volume = voiceVolume;
 
   utterance.onend = finishSpeaking;
   utterance.onerror = finishSpeaking;
@@ -329,18 +369,22 @@ async function speak(text) {
     const audioBlob = await response.blob();
     const audioUrl = URL.createObjectURL(audioBlob);
     const audio = new Audio(audioUrl);
+    audio.volume = voiceVolume;
+    activeTtsAudio = audio;
 
     audio.onplay = () => {
       window.HELIX_AUDIO_LEVEL = 0.75;
     };
 
     audio.onended = () => {
+      activeTtsAudio = null;
       window.HELIX_AUDIO_LEVEL = 0;
       URL.revokeObjectURL(audioUrl);
       finishSpeaking();
     };
 
     audio.onerror = () => {
+      activeTtsAudio = null;
       window.HELIX_AUDIO_LEVEL = 0;
       URL.revokeObjectURL(audioUrl);
       speakFallback(text);
