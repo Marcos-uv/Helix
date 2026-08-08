@@ -1,5 +1,5 @@
 from __future__ import annotations
 
-from backend.persona.helix_persona_chaos import HELIX_CHAOS_LAB_PERSONA
+from backend.persona.helix_persona_simple_interaction import HELIX_SIMPLE_INTERACTION_PERSONA
 
-HELIX_ACTIVE_PERSONA = HELIX_CHAOS_LAB_PERSONA
+HELIX_ACTIVE_PERSONA = HELIX_SIMPLE_INTERACTION_PERSONA
