@@ -1284,6 +1284,8 @@ function boot() {
   const initialView = new URLSearchParams(window.location.search).get("view");
   if (initialView === "diagnostic") {
     showDiagnosticView();
+  } else if (initialView === "processes") {
+    showProcessesView();
   }
 
   setInterval(fetchLiveMetrics, LIVE_POLLING_INTERVAL_MS);
