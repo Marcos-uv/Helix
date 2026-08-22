@@ -10,7 +10,7 @@ class GPTProvider(AIProvider):
         )
 
     async def generate(self, messages, **kwargs):
-        model = kwargs.get("model", "gpt-5-mini")
+        model = self._resolve_model(kwargs.get("model"))
 
         print(f"🤖 Modelo enviado para OpenAI: {model}")
 
@@ -24,7 +24,7 @@ class GPTProvider(AIProvider):
         return response.choices[0].message.content
 
     async def generate_stream(self, messages, **kwargs):
-        model = kwargs.get("model", "gpt-5-mini")
+        model = self._resolve_model(kwargs.get("model"))
 
         print(f"Streaming enviado para OpenAI: {model}")
 
@@ -41,3 +41,15 @@ class GPTProvider(AIProvider):
             content = event.choices[0].delta.content
             if content:
                 yield content
+
+    @staticmethod
+    def _resolve_model(model) -> str:
+        value = str(model or "").strip()
+
+        if not value or value.lower() in {"auto", "default"}:
+            return "gpt-5-mini"
+
+        if value.lower().startswith(("llama", "qwen", "mistral", "gemma")):
+            return "gpt-5-mini"
+
+        return value

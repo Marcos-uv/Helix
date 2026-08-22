@@ -146,7 +146,12 @@ async def chat_stream(request: ChatRequest, db: Session = Depends(get_db)):
                 result = await process_chat_logic(request, db, on_token=on_token)
                 await queue.put(("result", result))
             except Exception as exc:
-                await queue.put(("error", str(exc)))
+                error_message = str(exc).strip() or type(exc).__name__
+                print(
+                    "Erro no streaming do chat: "
+                    f"{type(exc).__name__}: {error_message}"
+                )
+                await queue.put(("error", error_message))
             finally:
                 await queue.put(("done", None))
 
