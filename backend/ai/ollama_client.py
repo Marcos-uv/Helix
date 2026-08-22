@@ -10,13 +10,20 @@ async def generate_response(messages, model="llama3", options=None):
         "model": model or "llama3",
         "messages": messages,
         "stream": False,
+        "think": False,
     }
 
     if options:
         payload["options"] = options
 
     try:
-        async with httpx.AsyncClient(timeout=60.0) as client:
+        timeout = httpx.Timeout(
+            connect=10.0,
+            read=180.0,
+            write=30.0,
+            pool=10.0,
+        )
+        async with httpx.AsyncClient(timeout=timeout) as client:
             response = await client.post(
                 OLLAMA_URL,
                 json=payload
@@ -38,6 +45,7 @@ async def stream_response(messages, model="llama3", options=None):
         "model": model or "llama3",
         "messages": messages,
         "stream": True,
+        "think": False,
     }
 
     if options:
