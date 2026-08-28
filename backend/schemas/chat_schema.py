@@ -7,6 +7,7 @@ ContextMode = Literal["private_chat", "public_chat", "helix_console"]
 ChatSource = Literal[
     "chat",
     "command_center",
+    "twitch",
     "public_simulator",
     "private_live_test",
 ]

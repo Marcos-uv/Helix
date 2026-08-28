@@ -101,8 +101,8 @@ def send_to_helix(
         "message": message,
         "user_name": user_name,
         "context_mode": "public_chat",
-        "source": "public_simulator",
-        "provider": "auto",
+        "source": "twitch",
+        "provider": "openai",
         "model": "gpt-5-mini",
     }
 
