@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.exc import SQLAlchemyError
@@ -22,15 +23,34 @@ class RenameConversationRequest(BaseModel):
 @router.get("/conversations")
 def list_conversations(
     user_name: str = "usuario",
+    space: Literal["private", "twitch"] | None = None,
     db: Session = Depends(get_db),
 ):
     user = get_or_create_user(db, user_name)
 
     try:
+        query = db.query(Conversation).filter(
+            Conversation.archived_at.is_(None)
+        )
+
+        if space == "twitch":
+            # Compatibilidade: o listener antigo gravava as lives como
+            # public_simulator. O espaço Twitch reúne ambos sem expor chats
+            # privados de outros usuários.
+            query = query.filter(
+                Conversation.context_mode == "public_chat",
+                Conversation.source.in_(["twitch", "public_simulator"]),
+            )
+        else:
+            query = query.filter(Conversation.user_id == user.id)
+
+            if space == "private":
+                query = query.filter(
+                    Conversation.context_mode != "public_chat"
+                )
+
         conversations = (
-            db.query(Conversation)
-            .filter(Conversation.user_id == user.id)
-            .filter(Conversation.archived_at.is_(None))
+            query
             .order_by(Conversation.updated_at.desc())
             .limit(50)
             .all()
@@ -42,6 +62,12 @@ def list_conversations(
                 {
                     "id": item.id,
                     "title": item.title,
+                    "context_mode": item.context_mode,
+                    "source": item.source,
+                    "legacy_public": (
+                        item.context_mode == "public_chat"
+                        and item.source == "public_simulator"
+                    ),
                     "created_at": item.created_at.isoformat()
                     if item.created_at
                     else None,
@@ -65,18 +91,32 @@ def list_conversations(
 def get_conversation_messages(
     conversation_id: int,
     user_name: str = "usuario",
+    space: Literal["private", "twitch"] | None = None,
     db: Session = Depends(get_db),
 ):
     user = get_or_create_user(db, user_name)
 
     try:
-        conversation = (
+        query = (
             db.query(Conversation)
             .filter(Conversation.id == conversation_id)
-            .filter(Conversation.user_id == user.id)
             .filter(Conversation.archived_at.is_(None))
-            .first()
         )
+
+        if space == "twitch":
+            query = query.filter(
+                Conversation.context_mode == "public_chat",
+                Conversation.source.in_(["twitch", "public_simulator"]),
+            )
+        else:
+            query = query.filter(Conversation.user_id == user.id)
+
+            if space == "private":
+                query = query.filter(
+                    Conversation.context_mode != "public_chat"
+                )
+
+        conversation = query.first()
 
         if not conversation:
             raise HTTPException(
@@ -84,10 +124,18 @@ def get_conversation_messages(
                 detail="Conversa não encontrada.",
             )
 
-        messages = (
+        messages_query = (
             db.query(ChatHistory)
             .filter(ChatHistory.conversation_id == conversation.id)
-            .filter(ChatHistory.user_id == user.id)
+        )
+
+        if space != "twitch":
+            messages_query = messages_query.filter(
+                ChatHistory.user_id == user.id
+            )
+
+        messages = (
+            messages_query
             .order_by(ChatHistory.timestamp.asc())
             .all()
         )
@@ -96,6 +144,8 @@ def get_conversation_messages(
             "conversation": {
                 "id": conversation.id,
                 "title": conversation.title,
+                "context_mode": conversation.context_mode,
+                "source": conversation.source,
                 "created_at": conversation.created_at.isoformat()
                 if conversation.created_at
                 else None,
