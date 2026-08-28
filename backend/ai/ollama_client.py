@@ -1,8 +1,9 @@
 import json
-
+import os
 import httpx
 
 OLLAMA_URL = "http://127.0.0.1:11434/api/chat"
+OLLAMA_KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "1h")
 
 
 async def generate_response(messages, model="llama3", options=None):
@@ -11,6 +12,7 @@ async def generate_response(messages, model="llama3", options=None):
         "messages": messages,
         "stream": False,
         "think": False,
+        "keep_alive": OLLAMA_KEEP_ALIVE,
     }
 
     if options:
@@ -46,6 +48,7 @@ async def stream_response(messages, model="llama3", options=None):
         "messages": messages,
         "stream": True,
         "think": False,
+        "keep_alive": OLLAMA_KEEP_ALIVE,
     }
 
     if options:
