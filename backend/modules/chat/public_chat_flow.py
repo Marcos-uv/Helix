@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from numpy import source
 from sqlalchemy.orm import Session
 
 from backend.core.obsidian_service import log_conversation_to_obsidian
@@ -33,16 +34,21 @@ PUBLIC_DIRECT_RESPONSE_CATEGORIES = {
 }
 
 
-def is_public_mode(runtime_state, context_mode: str) -> bool:
-    return runtime_state.access_profile == "public" or context_mode == "public_chat"
+def is_public_mode(runtime_state, context_mode: str, source: str | None = None) -> bool:
+    return (
+        runtime_state.access_profile == "public"
+        or context_mode == "public_chat"
+        or source == "twitch"
+    )
 
-
-def get_public_access_profile(runtime_state, context_mode: str) -> str:
-    if context_mode == "public_chat":
-        return "public_chat"
-
+def get_public_access_profile(
+        runtime_state,
+        context_mode: str,
+        source: str | None = None,
+) -> str:
+    if context_mode == "public_chat" or source == "twitch":
+        return "public"
     return runtime_state.access_profile
-
 
 def build_public_block_response(
     *,
