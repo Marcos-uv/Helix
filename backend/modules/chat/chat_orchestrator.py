@@ -526,8 +526,18 @@ async def _build_final_ai_response(
     print("FINAL RESPONSE CONTEXT_MODE:", context_mode)
     print("FINAL RESPONSE SOURCE:", source)
 
-    public_mode = runtime_state.access_profile == "public" or is_public_chat
-    public_access_profile = "public_chat" if is_public_chat else runtime_state.access_profile
+    public_mode = (
+        runtime_state.access_profile == "public"
+        or context_mode == "public_chat"
+        or source == "twitch"
+        )
+    
+    public_access_profile = (
+        "public"
+        if context_mode == "public_chat" or source == "twitch"
+        else runtime_state.access_profile
+    )
+    print("EFFECTIVE ACCESS PROFILE:", public_access_profile)
 
     if runtime_state.muted:
         return _build_runtime_block_response(
@@ -901,6 +911,10 @@ Se perguntarem algo que pareça inventário da casa, dado pessoal, detalhe local
 
     response = build_chat_response(ai_response, request, conversation_id)
 
+    if isinstance(response, dict):
+        response["access_profile"] = public_access_profile
+        response["muted"] = runtime_state.muted
+
     return _apply_public_output_firewall(
         response=response,
         access_profile=public_access_profile,
@@ -942,30 +956,43 @@ async def process_chat_logic(request, db: Session, on_token=None):
     print("RUNTIME ACCESS PROFILE:", runtime_state.access_profile)
     print("RUNTIME MUTED:", runtime_state.muted)
 
+    runtime_state = get_runtime_state()
+
+    print("RUNTIME ACCESS PROFILE:", runtime_state.access_profile)
+    print("RUNTIME MUTED:", runtime_state.muted)
+
+    effective_access_profile = (
+        "public"
+        if context_mode == "public_chat" or source == "twitch"
+        else runtime_state.access_profile
+    )
+
+    print("EFFECTIVE ACCESS PROFILE:", effective_access_profile)
+
     if runtime_state.muted:
         return {
             "response": "",
             "muted": True,
-            "access_profile": runtime_state.access_profile,
+            "access_profile": effective_access_profile,
             "blocked": True,
             "reason": "helix_muted",
         }
 
-    # Chat nunca muda modo runtime.
-    # Isso fica no console/admin, não na arquibancada.
     if is_runtime_mode_request(user_message):
         return {
             "response": COMMAND_BLOCK_RESPONSE,
             "muted": runtime_state.muted,
-            "access_profile": runtime_state.access_profile,
+            "access_profile": effective_access_profile,
             "blocked": True,
             "reason": "runtime_mode_request_blocked_from_chat",
         }
 
-    # Em modo público, segurança vem antes de qualquer graça.
-    # Pode vir do runtime global ou do contexto da conversa.
-    if is_public_mode(runtime_state, context_mode):
-        public_access_profile = get_public_access_profile(runtime_state, context_mode)
+    if is_public_mode(runtime_state, context_mode, source):
+        public_access_profile = get_public_access_profile(
+            runtime_state,
+            context_mode,
+            source,
+        )
 
         public_block_response = handle_public_safety_block(
             db=db,
@@ -979,29 +1006,27 @@ async def process_chat_logic(request, db: Session, on_token=None):
             muted=runtime_state.muted,
         )
 
-        if public_block_response:
+        if public_block_response is not None:
             return public_block_response
 
-        # Durante o experimento simples, não usamos respostas públicas prontas.
-        # Queremos ver a persona base respondendo de verdade.
-        if not USE_SIMPLE_PERSONA_EXPERIMENT:
-            public_direct_response = handle_public_direct_response(
-                db=db,
-                user_id=user.id,
-                user_message=user_message,
-                user_name=user_name,
-                request=request,
-                conversation_id=conversation_id,
-                context_mode=context_mode,
-                source=source,
-            )
+        public_direct_response = handle_public_direct_response(
+            db=db,
+            user_id=user.id,
+            user_message=user_message,
+            user_name=user.name,
+            request=request,
+            conversation_id=conversation_id,
+            context_mode=context_mode,
+            source=source,
+        )
 
-            if public_direct_response:
-                return public_direct_response
+        if public_direct_response is not None:
+            if isinstance(public_direct_response, dict):
+                public_direct_response["access_profile"] = public_access_profile
+                public_direct_response["muted"] = runtime_state.muted
 
-        # Se está em público e não caiu em bloqueio,
-        # não deixa passar por web, projeto, apps, Obsidian, memória operacional etc.
-        # Vai direto para a resposta final com persona pública/firewall.
+            return public_direct_response
+
         return await _build_final_ai_response(
             user_message=user_message,
             route={"type": "chat", "source": "public_mode"},
