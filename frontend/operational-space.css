@@ -1,0 +1,12 @@
+.operational-space { padding: 12px 16px; border: 1px solid #30414e; border-radius: 12px; background: #101922; color: #e7f7fb; }
+.space-switch { display: flex; gap: 8px; }
+.space-switch button { padding: 8px 18px; border: 1px solid #53636f; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; font: inherit; }
+.space-switch button[aria-pressed="true"] { background: #123e4c; border-color: #19c7f5; }
+.space-switch button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.space-switch button:disabled { opacity: .5; cursor: wait; }
+.operational-space p { margin: 8px 0 0; font-size: 13px; line-height: 1.5; }
+.space-public .operational-space { border-color: #b58bff; background: #221832; }
+.space-public .space-switch button[aria-pressed="true"] { background: #503174; border-color: #b58bff; }
+.chat-main { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.chat-main > .operational-space { margin: 0 16px; }
+.center-core > .operational-space { width: min(100%, 560px); box-sizing: border-box; margin: 0 auto 12px; }

@@ -67,6 +67,12 @@ let commandCenterConversationId =
 let chatConversationId =
   localStorage.getItem("helix_chat_conversation_id") || null;
 
+window.addEventListener("helix-space-change", () => {
+  commandCenterConversationId = null;
+  chatConversationId = null;
+  if (messagesEl) messagesEl.textContent = "";
+});
+
 window.HELIX_ORB_MODE = "idle";
 window.HELIX_AUDIO_LEVEL = 0;
 
@@ -415,7 +421,7 @@ function saveCurrentConversationId(voiceMode, conversationId) {
     commandCenterConversationId = cleanId;
 
     localStorage.setItem(
-      "helix_command_center_conversation_id",
+      (window.helixSpace.public ? "helix_twitch_command_center_conversation_id" : "helix_command_center_conversation_id"),
       cleanId
     );
 
@@ -425,7 +431,7 @@ function saveCurrentConversationId(voiceMode, conversationId) {
   chatConversationId = cleanId;
 
   localStorage.setItem(
-    "helix_chat_conversation_id",
+    (window.helixSpace.public ? "helix_twitch_chat_conversation_id" : "helix_chat_conversation_id"),
     cleanId
   );
 }
@@ -451,6 +457,7 @@ async function sendMessage(message, voiceMode = false) {
   setInteractionState("processing", "Pensando...");
 
   const conversationId = getCurrentConversationId(voiceMode);
+  window.helixSpace.busy(true);
 
   try {
     const response = await fetch(`${API_BASE_URL}/chat`, {
@@ -461,6 +468,7 @@ async function sendMessage(message, voiceMode = false) {
       body: JSON.stringify({
         message: cleanMessage,
         voice_mode: voiceMode,
+        ...window.helixSpace.payload(),
         conversation_id: conversationId,
       }),
     });
@@ -496,6 +504,8 @@ async function sendMessage(message, voiceMode = false) {
     setInteractionState("error", "Backend offline");
     startSystemMonitor();
     scheduleListening(1200);
+  } finally {
+    window.helixSpace.busy(false);
   }
 }
 
