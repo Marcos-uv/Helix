@@ -124,6 +124,8 @@ function createMessage(role, text = "") {
 }
 
 function setLoading(isLoading) {
+  window.helixSpace.busy(isLoading);
+  newChatBtn.disabled = isLoading;
   sendBtn.disabled = isLoading;
   messageInput.disabled = isLoading;
   typingIndicator.classList.toggle("hidden", !isLoading);
@@ -274,14 +276,14 @@ function saveChatConversationId(conversationId) {
   currentConversationId = String(conversationId);
 
   localStorage.setItem(
-    "helix_chat_conversation_id",
+    (window.helixSpace.public ? "helix_twitch_chat_conversation_id" : "helix_chat_conversation_id"),
     currentConversationId
   );
 }
 
 function clearChatConversationId() {
   currentConversationId = null;
-  localStorage.removeItem("helix_chat_conversation_id");
+  localStorage.removeItem(window.helixSpace.public ? "helix_twitch_chat_conversation_id" : "helix_chat_conversation_id");
 }
 
 function buildPayload(message) {
@@ -299,6 +301,7 @@ function buildPayload(message) {
       "isso veio do chat escrito".
     */
     voice_mode: false,
+    ...window.helixSpace.payload(),
   };
 
   if (model) {
@@ -481,7 +484,7 @@ chatForm.addEventListener("submit", async (event) => {
 
   const message = messageInput.value.trim();
 
-  if (!message) return;
+  if (!message || sendBtn.disabled) return;
 
   messageInput.value = "";
   autoResizeInput();
@@ -532,16 +535,20 @@ newChatBtn.addEventListener("click", async () => {
 
 async function loadConversations() {
   if (!conversationListEl) return;
+  if (window.helixSpace.public) {
+    conversationListEl.textContent = "Histórico privado oculto no espaço Twitch.";
+    return;
+  }
 
   try {
-    const response = await fetch(CONVERSATIONS_ENDPOINT);
+    const response = await fetch(`${CONVERSATIONS_ENDPOINT}?space=private`);
 
     if (!response.ok) {
       throw new Error(`Erro HTTP ${response.status}`);
     }
 
     const data = await response.json();
-    renderConversationList(data.conversations || []);
+    if (!window.helixSpace.public) renderConversationList(data.conversations || []);
   } catch (error) {
     console.error("Erro ao carregar conversas:", error);
 
@@ -661,6 +668,8 @@ function closeAllConversationMenus() {
 }
 
 async function loadConversationMessages(conversationId) {
+  if (window.helixSpace.public || sendBtn.disabled) return;
+  window.helixSpace.busy(true);
   try {
     const response = await fetch(
       `${CONVERSATIONS_ENDPOINT}/${conversationId}/messages`
@@ -710,6 +719,8 @@ async function loadConversationMessages(conversationId) {
     scrollToBottom();
   } catch (error) {
     console.error("Erro ao carregar conversa:", error);
+  } finally {
+    window.helixSpace.busy(false);
   }
 }
 
@@ -843,6 +854,13 @@ document.addEventListener("click", () => {
    BOOT
 ========================= */
 
+window.addEventListener("helix-space-change", () => {
+  currentConversationId = null;
+  hasStarted = false;
+  messagesEl.textContent = "Nova conversa no espaço " + (window.helixSpace.public ? "Twitch." : "Privado.");
+  loadConversations();
+  messageInput.focus();
+});
 autoResizeInput();
 loadConversations();
 messageInput.focus();

@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="./chat.css?v=helix-chat-command-05" />
 
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <link rel="stylesheet" href="./operational-space.css?v=1" />
 </head>
 
 <body>
@@ -145,6 +146,13 @@
           </div>
         </header>
 
+        <section class="operational-space" aria-label="Espaço operacional">
+          <div class="space-switch" role="group" aria-label="Selecionar espaço">
+            <button type="button" data-space="private" aria-pressed="true">Privado</button>
+            <button type="button" data-space="twitch" aria-pressed="false">Twitch</button>
+          </div>
+          <p id="spaceStatus" role="status">Espaço atual: Privado · Modo privado</p>
+        </section>
         <section id="messages" class="messages">
           <div class="welcome">
             <div class="welcome-logo">
@@ -191,6 +199,7 @@
     </section>
   </main>
 
-  <script src="./chat.js?v=helix-chat-command-04"></script>
+  <script src="./operational-space.js?v=1"></script>
+  <script src="./chat.js?v=helix-chat-command-04-spaces-01"></script>
 </body>
 </html>
