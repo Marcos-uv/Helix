@@ -10,3 +10,8 @@
 .chat-main { grid-template-rows: auto auto minmax(0, 1fr) auto; }
 .chat-main > .operational-space { margin: 0 16px; }
 .center-core > .operational-space { width: min(100%, 560px); box-sizing: border-box; margin: 0 auto 12px; }
+
+/* Command Center: mode controls directly below the System panel. */
+.command-layout > .right-stack { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(250px, 454px) auto; }
+.right-stack > .operational-space { min-width: 0; box-sizing: border-box; width: 100%; }
+.right-stack .space-switch button { flex: 1; padding-inline: 12px; }

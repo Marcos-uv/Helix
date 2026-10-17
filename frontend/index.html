@@ -7,7 +7,7 @@
   <title>Helix Core</title>
 
   <link rel="stylesheet" href="./style.css?v=helix-command-center-11" />
-  <link rel="stylesheet" href="./operational-space.css?v=1" />
+  <link rel="stylesheet" href="./operational-space.css?v=2" />
 </head>
 
 <body>
@@ -75,13 +75,7 @@
         <span class="version">v1.0.0</span>
       </div>
 
-<section class="operational-space" aria-label="Espaço operacional">
-          <div class="space-switch" role="group" aria-label="Selecionar espaço">
-            <button type="button" data-space="private" aria-pressed="true">Privado</button>
-            <button type="button" data-space="twitch" aria-pressed="false">Twitch</button>
-          </div>
-          <p id="spaceStatus" role="status">Espaço atual: Privado · Modo privado</p>
-        </section>
+
     </header>
 
     <section class="command-layout">
@@ -279,7 +273,14 @@
             <strong id="systemLoadText">Nominal</strong>
           </div>
         </section>
-</aside>
+        <section class="operational-space" aria-label="Espaço operacional">
+          <div class="space-switch" role="group" aria-label="Selecionar espaço">
+            <button type="button" data-space="private" aria-pressed="true">Privado</button>
+            <button type="button" data-space="twitch" aria-pressed="false">Twitch</button>
+          </div>
+          <p id="spaceStatus" role="status">Espaço atual: Privado · Modo privado</p>
+        </section>
+      </aside>
     </section>
 
     <section class="hidden-legacy">
