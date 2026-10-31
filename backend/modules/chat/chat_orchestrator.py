@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+
 from sqlalchemy.orm import Session
 
 from backend.core.database import (
@@ -33,6 +35,9 @@ from backend.services.social_response_service import (
     sanitize_helix_response,
 )
 from backend.services.storage_service import _build_storage_scan_context
+
+
+logger = logging.getLogger(__name__)
 
 from backend.modules.chat.action_plan import (
     build_simple_action_plan,
@@ -126,7 +131,7 @@ def _safe_log_event(
         )
 
     except Exception as exc:
-        print(f"Erro ao registrar evento no Obsidian: {exc}")
+        logger.warning("Erro ao registrar evento no Obsidian: %s", exc)
 
 
 def _build_runtime_block_response(
@@ -328,7 +333,7 @@ def _handle_action_plan_flow(
     if not plan:
         return None
 
-    print("PLANO INTERPRETADO:", plan)
+    logger.debug("Plano interpretado: %s", plan)
 
     runtime_state = get_runtime_state()
 
@@ -521,10 +526,13 @@ async def _build_final_ai_response(
     source = getattr(request, "source", "chat") or "chat"
     is_public_chat = context_mode == "public_chat"
 
-    print("RUNTIME ACCESS PROFILE:", runtime_state.access_profile)
-    print("RUNTIME MUTED:", runtime_state.muted)
-    print("FINAL RESPONSE CONTEXT_MODE:", context_mode)
-    print("FINAL RESPONSE SOURCE:", source)
+    logger.debug(
+        "Resposta final: profile=%s muted=%s context=%s source=%s",
+        runtime_state.access_profile,
+        runtime_state.muted,
+        context_mode,
+        source,
+    )
 
     public_mode = (
         runtime_state.access_profile == "public"
@@ -537,7 +545,7 @@ async def _build_final_ai_response(
         if context_mode == "public_chat" or source == "twitch"
         else runtime_state.access_profile
     )
-    print("EFFECTIVE ACCESS PROFILE:", public_access_profile)
+    logger.debug("Perfil de acesso efetivo: %s", public_access_profile)
 
     if runtime_state.muted:
         return _build_runtime_block_response(
@@ -712,10 +720,13 @@ Se perguntarem algo que pareça inventário da casa, dado pessoal, detalhe local
         tone_instruction = ""
         character_preference_override = ""
 
-        print("TONE MODE:", tone_mode)
-        print("PURE CHAOTIC:", pure_chaotic)
-        print("REPERTOIRE MODE:", repertoire_mode)
-        print("CHARACTER PREFERENCE_OVERRIDE:", False)
+        logger.debug(
+            "Modos da resposta: tone=%s chaotic=%s repertoire=%s preference_override=%s",
+            tone_mode,
+            pure_chaotic,
+            repertoire_mode,
+            False,
+        )
         
     else:
         if public_mode:
@@ -771,20 +782,22 @@ Se perguntarem algo que pareça inventário da casa, dado pessoal, detalhe local
                 voice_mode=voice_mode,
             ) or ""
 
-        print("TONE MODE:", tone_mode)
-        print("PURE CHAOTIC:", pure_chaotic)
+        logger.debug("Modos da resposta: tone=%s chaotic=%s", tone_mode, pure_chaotic)
 
         repertoire_mode = detect_repertoire_mode(
             user_message=user_message,
             tone_mode=tone_mode,
         )
 
-        print("REPERTOIRE MODE:", repertoire_mode)
+        logger.debug("Modo de repertório: %s", repertoire_mode)
 
         pop_culture_context = build_pop_culture_context(user_message) or ""
         character_preference_override = build_character_preference_override(user_message)
 
-        print("CHARACTER PREFERENCE OVERRIDE:", bool(character_preference_override))
+        logger.debug(
+            "Preferência de personagem sobrescrita: %s",
+            bool(character_preference_override),
+        )
 
         persona_layers = build_persona_layers(
             user_message=user_message,
@@ -907,7 +920,7 @@ Se perguntarem algo que pareça inventário da casa, dado pessoal, detalhe local
             )
 
     except Exception as exc:
-        print(f"Erro ao registrar conversa no Obsidian: {exc}")
+        logger.warning("Erro ao registrar conversa no Obsidian: %s", exc)
 
     response = build_chat_response(ai_response, request, conversation_id)
 
@@ -929,8 +942,7 @@ async def process_chat_logic(request, db: Session, on_token=None):
     context_mode = getattr(request, "context_mode", "private_chat") or "private_chat"
     source = getattr(request, "source", "chat") or "chat"
 
-    print("CHAT CONTEXT_MODE:", context_mode)
-    print("CHAT SOURCE:", source)
+    logger.debug("Chat recebido: context=%s source=%s", context_mode, source)
 
     is_public_chat = context_mode == "public_chat"
 
@@ -953,13 +965,19 @@ async def process_chat_logic(request, db: Session, on_token=None):
 
     runtime_state = get_runtime_state()
 
-    print("RUNTIME ACCESS PROFILE:", runtime_state.access_profile)
-    print("RUNTIME MUTED:", runtime_state.muted)
+    logger.debug(
+        "Runtime: profile=%s muted=%s",
+        runtime_state.access_profile,
+        runtime_state.muted,
+    )
 
     runtime_state = get_runtime_state()
 
-    print("RUNTIME ACCESS PROFILE:", runtime_state.access_profile)
-    print("RUNTIME MUTED:", runtime_state.muted)
+    logger.debug(
+        "Runtime atualizado: profile=%s muted=%s",
+        runtime_state.access_profile,
+        runtime_state.muted,
+    )
 
     effective_access_profile = (
         "public"
@@ -967,7 +985,7 @@ async def process_chat_logic(request, db: Session, on_token=None):
         else runtime_state.access_profile
     )
 
-    print("EFFECTIVE ACCESS PROFILE:", effective_access_profile)
+    logger.debug("Perfil de acesso efetivo: %s", effective_access_profile)
 
     if runtime_state.muted:
         return {
@@ -1066,7 +1084,7 @@ async def process_chat_logic(request, db: Session, on_token=None):
                     )
 
             except Exception as exc:
-                print(f"Erro ao registrar conversa reflexa no Obsidian: {exc}")
+                logger.warning("Erro ao registrar conversa reflexa no Obsidian: %s", exc)
 
             return build_chat_response(reflex_response, request, conversation_id)
         
@@ -1167,7 +1185,7 @@ async def process_chat_logic(request, db: Session, on_token=None):
 
     route = decide_message_route(user_message)
 
-    print("ROTA DA MENSAGEM:", route)
+    logger.debug("Rota da mensagem: %s", route)
 
     if route.get("type") == "memory":
         save_memory_if_relevant(db, user.id, user_message)

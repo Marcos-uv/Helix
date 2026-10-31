@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime
 
 from sqlalchemy import or_
@@ -5,6 +6,9 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from backend.core.database import Memory
+
+
+logger = logging.getLogger(__name__)
 
 
 QUESTION_STARTS = (
@@ -372,15 +376,16 @@ def memory_exists(db: Session, user_id: int, content: str) -> bool:
         existing_content = normalize_text(memory.content).lower()
 
         if existing_content == clean_content:
-            print(f"Memória igual já existe: {memory.content}")
+            logger.debug("Memória duplicada ignorada (id=%s)", memory.id)
             return True
 
         score = similarity_score(existing_content, clean_content)
 
         if score >= 0.55:
-            print(
-                "Memória parecida já existe. "
-                f"Score={score:.2f} | existente={memory.content} | nova={content}"
+            logger.debug(
+                "Memória semelhante ignorada (id=%s, score=%.2f)",
+                memory.id,
+                score,
             )
             return True
 
@@ -415,7 +420,7 @@ def save_memory_if_relevant(db: Session, user_id: int, message: str) -> Memory |
         return memory
 
     except SQLAlchemyError as exc:
-        print(f"Erro ao salvar memória: {exc}")
+        logger.error("Erro ao salvar memória: %s", exc)
         db.rollback()
         return None
 
@@ -455,7 +460,7 @@ def load_relevant_memories(
         return result
 
     except SQLAlchemyError as exc:
-        print(f"Erro ao carregar memórias relevantes: {exc}")
+        logger.error("Erro ao carregar memórias relevantes: %s", exc)
         db.rollback()
         return []
 
@@ -520,7 +525,7 @@ def update_memory(
         return memory
 
     except SQLAlchemyError as exc:
-        print(f"Erro ao atualizar memória: {exc}")
+        logger.error("Erro ao atualizar memória: %s", exc)
         db.rollback()
         return None
 
@@ -538,6 +543,6 @@ def delete_memory(db: Session, memory_id: int) -> bool:
         return True
 
     except SQLAlchemyError as exc:
-        print(f"Erro ao deletar memória: {exc}")
+        logger.error("Erro ao deletar memória: %s", exc)
         db.rollback()
         return False

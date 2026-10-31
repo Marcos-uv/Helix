@@ -1,6 +1,11 @@
+import logging
+
 import httpx
 from openai import AsyncOpenAI
 from backend.ai.provider import AIProvider
+
+
+logger = logging.getLogger(__name__)
 
 
 class GPTProvider(AIProvider):
@@ -12,21 +17,21 @@ class GPTProvider(AIProvider):
     async def generate(self, messages, **kwargs):
         model = self._resolve_model(kwargs.get("model"))
 
-        print(f"🤖 Modelo enviado para OpenAI: {model}")
+        logger.debug("Modelo enviado para OpenAI: %s", model)
 
         response = await self.client.chat.completions.create(
             model=model,
             messages=messages,
         )
 
-        print(f"Modelo retornado pela OpenAI: {response.model}")
+        logger.debug("Modelo retornado pela OpenAI: %s", response.model)
 
         return response.choices[0].message.content
 
     async def generate_stream(self, messages, **kwargs):
         model = self._resolve_model(kwargs.get("model"))
 
-        print(f"Streaming enviado para OpenAI: {model}")
+        logger.debug("Streaming enviado para OpenAI: %s", model)
 
         stream = await self.client.chat.completions.create(
             model=model,

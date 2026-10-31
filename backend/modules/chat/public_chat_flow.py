@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from numpy import source
 from sqlalchemy.orm import Session
 
@@ -21,6 +22,9 @@ from backend.modules.runtime.public_responses import (
     detect_public_response_category,
     pick_public_response,
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 PUBLIC_DIRECT_RESPONSE_CATEGORIES = {
@@ -166,7 +170,11 @@ def handle_public_direct_response(
 ) -> dict | None:
     public_category, public_size = detect_public_response_category(user_message)
 
-    print("PUBLIC DIRECT CATEGORY:", public_category, public_size)
+    logger.debug(
+        "Categoria da resposta pública direta: %s (tamanho=%s)",
+        public_category,
+        public_size,
+    )
 
     if public_category not in PUBLIC_DIRECT_RESPONSE_CATEGORIES:
         return None
@@ -192,6 +200,6 @@ def handle_public_direct_response(
             )
 
     except Exception as exc:
-        print(f"Erro ao registrar resposta pública direta no Obsidian: {exc}")
+        logger.warning("Erro ao registrar resposta pública no Obsidian: %s", exc)
 
     return build_chat_response(public_response, request, conversation_id)

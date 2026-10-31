@@ -1,8 +1,19 @@
 import json
+import logging
 import subprocess
+import threading
+import time
 
 
-def get_storage_devices() -> list[dict]:
+logger = logging.getLogger(__name__)
+_storage_timeout_reported = False
+_storage_cache: list[dict] = []
+_storage_cache_time = 0.0
+_storage_cache_lock = threading.Lock()
+_STORAGE_CACHE_TTL_SECONDS = 60.0
+
+
+def _query_storage_devices() -> list[dict]:
     """
     Busca os dispositivos físicos de armazenamento no Windows.
 
@@ -69,7 +80,7 @@ def get_storage_devices() -> list[dict]:
             ],
             capture_output=True,
             text=True,
-            timeout=8,
+            timeout=15,
             encoding="utf-8",
             errors="ignore",
         )
@@ -117,6 +128,34 @@ def get_storage_devices() -> list[dict]:
 
         return devices
 
-    except Exception as exc:
-        print(f"Erro ao buscar dispositivos de armazenamento: {exc}")
+    except subprocess.TimeoutExpired:
+        global _storage_timeout_reported
+        if not _storage_timeout_reported:
+            logger.warning("Coleta de dispositivos de armazenamento excedeu 15 segundos")
+            _storage_timeout_reported = True
+        else:
+            logger.debug("Coleta de armazenamento excedeu o tempo limite novamente")
         return []
+
+    except Exception as exc:
+        logger.error("Erro ao buscar dispositivos de armazenamento: %s", exc)
+        return []
+
+
+def get_storage_devices() -> list[dict]:
+    """Retorna a leitura física com cache para evitar subprocessos concorrentes."""
+
+    global _storage_cache, _storage_cache_time
+
+    now = time.monotonic()
+    if now - _storage_cache_time < _STORAGE_CACHE_TTL_SECONDS:
+        return _storage_cache
+
+    with _storage_cache_lock:
+        now = time.monotonic()
+        if now - _storage_cache_time < _STORAGE_CACHE_TTL_SECONDS:
+            return _storage_cache
+
+        _storage_cache = _query_storage_devices()
+        _storage_cache_time = time.monotonic()
+        return _storage_cache

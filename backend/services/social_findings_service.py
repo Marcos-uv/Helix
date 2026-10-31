@@ -1,8 +1,12 @@
+import logging
 import re
 
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
+
+
+logger = logging.getLogger(__name__)
 
 
 def social_finding_already_exists(
@@ -75,11 +79,11 @@ def save_social_web_finding(
         user_message = (user_message or "").strip()
 
         if not generated_query:
-            print("Achado social web não salvo: query vazia.")
+            logger.debug("Achado social não salvo: query vazia")
             return False
 
         if not response:
-            print("Achado social web não salvo: resposta vazia.")
+            logger.debug("Achado social não salvo: resposta vazia")
             return False
 
         if social_finding_already_exists(
@@ -87,7 +91,7 @@ def save_social_web_finding(
             category=category,
             generated_query=generated_query,
         ):
-            print("Achado social web não salvo: duplicado detectado.")
+            logger.debug("Achado social não salvo: duplicado detectado")
             return False
 
         db.execute(
