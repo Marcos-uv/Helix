@@ -1,4 +1,5 @@
 import os
+import logging
 import subprocess
 import tempfile
 import threading
@@ -11,6 +12,7 @@ import speech_recognition as sr
 from backend.core.tts_edge import generate_tts_audio
 
 
+logger = logging.getLogger(__name__)
 recognizer = sr.Recognizer()
 _speech_lock = threading.Lock()
 
@@ -24,7 +26,7 @@ def _load_dotenv() -> None:
     env_path = Path(__file__).resolve().parents[2] / ".env"
 
     if not env_path.exists():
-        print("⚠️ .env não encontrado:", env_path)
+        logger.debug(".env não encontrado em %s", env_path)
         return
 
     for raw_line in env_path.read_text(encoding="utf-8").splitlines():
@@ -125,8 +127,10 @@ $player.Close()
         )
 
         if result.returncode != 0:
-            print("❌ Erro ao tocar áudio:")
-            print(result.stderr.strip() or result.stdout.strip())
+            logger.error(
+                "Erro ao tocar áudio: %s",
+                result.stderr.strip() or result.stdout.strip(),
+            )
             return False
 
         return True
@@ -144,7 +148,7 @@ def _speak_with_edge_tts(text: str) -> bool:
     _load_dotenv()
 
     if not _env_enabled("EDGE_TTS_ENABLED", True):
-        print("⚠️ Edge TTS desativado pelo .env")
+        logger.debug("Edge TTS desativado pelo .env")
         return False
 
     clean_text = " ".join(str(text).split())
@@ -156,7 +160,7 @@ def _speak_with_edge_tts(text: str) -> bool:
         audio_path = asyncio.run(generate_tts_audio(clean_text))
 
         if not audio_path or not Path(audio_path).exists():
-            print("❌ Edge TTS não gerou arquivo de áudio")
+            logger.error("Edge TTS não gerou arquivo de áudio")
             return False
 
         played = _play_audio_file(str(audio_path))
@@ -169,11 +173,11 @@ def _speak_with_edge_tts(text: str) -> bool:
         if not played:
             return False
 
-        print("✅ Voz usada: Edge TTS")
+        logger.debug("Voz usada: Edge TTS")
         return True
 
     except Exception as e:
-        print(f"❌ Erro Edge TTS: {e}")
+        logger.error("Erro no Edge TTS: %s", e)
         return False
 
 # =========================
@@ -189,9 +193,9 @@ def _get_coqui_tts():
 
     model_name = os.getenv("COQUI_MODEL", "tts_models/pt/cv/vits")
 
-    print(f"⏳ Carregando Coqui TTS: {model_name}")
+    logger.info("Carregando Coqui TTS: %s", model_name)
     _coqui_tts = TTS(model_name=model_name, progress_bar=False)
-    print("✅ Coqui TTS carregado")
+    logger.info("Coqui TTS carregado")
 
     return _coqui_tts
 
@@ -200,7 +204,7 @@ def _speak_with_coqui(text: str) -> bool:
     _load_dotenv()
 
     if not _env_enabled("COQUI_ENABLED", False):
-        print("⚠️ Coqui desativado pelo .env")
+        logger.debug("Coqui desativado pelo .env")
         return False
 
     clean_text = " ".join(str(text).split())
@@ -226,11 +230,11 @@ def _speak_with_coqui(text: str) -> bool:
         except OSError:
             pass
 
-        print("✅ Voz usada: Coqui TTS")
+        logger.debug("Voz usada: Coqui TTS")
         return True
 
     except Exception as e:
-        print(f"❌ Erro Coqui TTS: {e}")
+        logger.error("Erro no Coqui TTS: %s", e)
         return False
 
 
@@ -274,7 +278,7 @@ def speak_text(text: str) -> None:
     if not clean_text:
         return
 
-    print(f"🗣️ {clean_text}")
+    logger.debug("Texto enviado ao TTS (%s caracteres)", len(clean_text))
 
     def run():
         try:
@@ -282,20 +286,20 @@ def speak_text(text: str) -> None:
                 if _speak_with_edge_tts(clean_text):
                     return
 
-                print("⚠️ Edge TTS indisponível. Tentando Coqui TTS...")
+                logger.warning("Edge TTS indisponível; tentando Coqui TTS")
                 if _speak_with_coqui(clean_text):
                     return
 
-                print("⚠️ Coqui indisponível. Usando voz local pyttsx3...")
+                logger.warning("Coqui indisponível; usando voz local pyttsx3")
                 _speak_with_pyttsx3(clean_text)
 
         except Exception as e:
-            print(f"❌ Erro geral no TTS: {e}")
+            logger.error("Erro geral no TTS: %s", e)
 
             try:
                 _speak_with_pyttsx3(clean_text)
             except Exception as fallback_error:
-                print(f"❌ Erro no fallback pyttsx3: {fallback_error}")
+                logger.error("Erro no fallback pyttsx3: %s", fallback_error)
 
     threading.Thread(target=run, daemon=True).start()
 
@@ -310,7 +314,7 @@ def listen_and_transcribe(duration: int = 5) -> str:
         recognizer.non_speaking_duration = 0.35
 
         with sr.Microphone() as source:
-            print("🎧 Ouvindo...")
+            logger.debug("Captura de voz iniciada")
             recognizer.adjust_for_ambient_noise(source, duration=0.4)
 
             audio = recognizer.listen(
@@ -320,7 +324,7 @@ def listen_and_transcribe(duration: int = 5) -> str:
             )
 
         text = recognizer.recognize_google(audio, language="pt-BR")
-        print(f"📝 Você disse: {text}")
+        logger.debug("Transcrição capturada (%s caracteres)", len(text))
         return text
 
     except sr.WaitTimeoutError:
@@ -342,7 +346,7 @@ def transcribe_audio_file(file_path: str) -> str:
             audio = recognizer.record(source)
 
         text = recognizer.recognize_google(audio, language="pt-BR")
-        print(f"📝 Transcrição do arquivo: {text}")
+        logger.debug("Arquivo transcrito (%s caracteres)", len(text))
         return text
 
     except sr.UnknownValueError:

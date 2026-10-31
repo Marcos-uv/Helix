@@ -45,6 +45,8 @@ let activeRecorderStream = null;
 let recorderSafetyTimer = null;
 let activeTtsAudio = null;
 
+const TTS_LEADING_SILENCE_MS = 500;
+
 const storedVoiceVolume = localStorage.getItem("helix_voice_volume");
 const parsedVoiceVolume = storedVoiceVolume === null ? Number.NaN : Number(storedVoiceVolume);
 let voiceVolume = Number.isFinite(parsedVoiceVolume)
@@ -347,6 +349,56 @@ function speakFallback(text) {
   speechSynthesis.speak(utterance);
 }
 
+function createSilentWavBlob(durationMs) {
+  const sampleRate = 8000;
+  const channelCount = 1;
+  const bytesPerSample = 2;
+  const sampleCount = Math.ceil((sampleRate * durationMs) / 1000);
+  const dataSize = sampleCount * channelCount * bytesPerSample;
+  const buffer = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(buffer);
+
+  const writeText = (offset, value) => {
+    for (let index = 0; index < value.length; index += 1) {
+      view.setUint8(offset + index, value.charCodeAt(index));
+    }
+  };
+
+  writeText(0, "RIFF");
+  view.setUint32(4, 36 + dataSize, true);
+  writeText(8, "WAVE");
+  writeText(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, channelCount, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * channelCount * bytesPerSample, true);
+  view.setUint16(32, channelCount * bytesPerSample, true);
+  view.setUint16(34, bytesPerSample * 8, true);
+  writeText(36, "data");
+  view.setUint32(40, dataSize, true);
+
+  return new Blob([buffer], { type: "audio/wav" });
+}
+
+async function warmUpAudioOutput() {
+  const silenceBlob = createSilentWavBlob(TTS_LEADING_SILENCE_MS);
+  const silenceUrl = URL.createObjectURL(silenceBlob);
+  const silence = new Audio(silenceUrl);
+
+  try {
+    await new Promise((resolve, reject) => {
+      silence.onended = resolve;
+      silence.onerror = reject;
+      silence.play().catch(reject);
+    });
+  } catch (error) {
+    console.debug("Não foi possível pré-aquecer a saída de áudio:", error);
+  } finally {
+    URL.revokeObjectURL(silenceUrl);
+  }
+}
+
 async function speak(text) {
   if (!text) {
     finishSpeaking();
@@ -396,6 +448,7 @@ async function speak(text) {
       speakFallback(text);
     };
 
+    await warmUpAudioOutput();
     await audio.play();
   } catch (error) {
     console.warn("Usando fallback do navegador:", error);

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from datetime import datetime
 
 from sqlalchemy.orm import Session
@@ -16,6 +17,9 @@ from backend.modules.chat.chat_response import build_chat_response
 from backend.modules.chat.command_flow import register_pending_command
 from backend.modules.chat.command_router import fallback_command_interpreter
 from backend.modules.chat.conversation_summary import save_conversation_summary
+
+
+logger = logging.getLogger(__name__)
 
 
 async def handle_command_execution_flow(
@@ -42,7 +46,7 @@ async def handle_command_execution_flow(
             if fallback_data:
                 command_data = fallback_data
 
-        print("COMANDO INTERPRETADO:", command_data)
+        logger.debug("Comando interpretado: %s", command_data)
 
     if not (
         route.get("type") in ["command", "complex_command"]
@@ -68,7 +72,7 @@ async def handle_command_execution_flow(
             )
 
         except Exception as exc:
-            print(f"Erro ao registrar comando no Obsidian: {exc}")
+            logger.warning("Erro ao registrar comando no Obsidian: %s", exc)
 
         save_history(db, user_id, user_message, result, conversation_id)
 
@@ -99,7 +103,7 @@ async def handle_command_execution_flow(
             )
 
         except Exception as exc:
-            print(f"Erro ao registrar comando pendente no Obsidian: {exc}")
+            logger.warning("Erro ao registrar comando pendente no Obsidian: %s", exc)
 
         save_history(db, user_id, user_message, result, conversation_id)
 
@@ -125,12 +129,12 @@ async def handle_command_execution_flow(
             )
 
         except Exception as exc:
-            print(f"Erro ao registrar comando no Obsidian: {exc}")
+            logger.warning("Erro ao registrar comando no Obsidian: %s", exc)
 
         save_history(db, user_id, user_message, result, conversation_id)
 
         return build_chat_response(result, request, conversation_id)
 
-    print("⚠️ Comando detectado, mas falhou. Usando IA como fallback...")
+    logger.warning("Comando detectado, mas falhou; usando IA como fallback")
 
     return None

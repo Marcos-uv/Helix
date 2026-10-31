@@ -1,15 +1,18 @@
+import logging
 import os
 import tempfile
 from pathlib import Path
 
 import httpx
 from fastapi import APIRouter, Depends, Response, UploadFile, File
+from fastapi.responses import JSONResponse
 from fastapi.concurrency import run_in_threadpool
 from openai import AsyncOpenAI
 from sqlalchemy.orm import Session
 
 from backend.ai.factory import _load_dotenv
 from backend.core.database import get_db
+from backend.core.logging_config import format_exception_short
 from backend.core.obsidian_service import log_error_to_obsidian
 from backend.core.voice_handler import listen_and_transcribe
 from backend.core.tts_edge import generate_tts_audio
@@ -18,17 +21,18 @@ from backend.services.chat_service import process_chat_logic
 
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 @router.post("/tts")
 async def tts(request: TTSRequest):
     try:
-        print("🔊 /tts usando EDGE-TTS")
+        logger.debug("/tts usando Edge TTS")
 
         audio_path = await generate_tts_audio(request.text)
         audio_bytes = Path(audio_path).read_bytes()
 
-        print(f"✅ Edge TTS gerou {len(audio_bytes)} bytes")
+        logger.debug("Edge TTS gerou %s bytes", len(audio_bytes))
 
         return Response(
             content=audio_bytes,
@@ -36,7 +40,7 @@ async def tts(request: TTSRequest):
         )
 
     except Exception as e:
-        print("ERRO /tts EDGE-TTS:", e)
+        logger.error("Edge TTS indisponível: %s", format_exception_short(e))
 
         try:
             log_error_to_obsidian(
@@ -45,9 +49,12 @@ async def tts(request: TTSRequest):
                 user_message=request.text,
             )
         except Exception as log_exc:
-            print(f"Erro ao registrar erro no Obsidian: {log_exc}")
+            logger.warning("Erro ao registrar erro de TTS no Obsidian: %s", log_exc)
 
-        return {"error": str(e)}
+        return JSONResponse(
+            status_code=503,
+            content={"error": "Serviço de voz temporariamente indisponível."},
+        )
 
 @router.post("/voice/transcribe")
 async def voice_transcribe(duration: int = 6):
@@ -69,7 +76,7 @@ async def voice_transcribe(duration: int = 6):
         return {"text": user_text}
 
     except Exception as e:
-        print("ERRO /voice/transcribe:", e)
+        logger.error("Erro em /voice/transcribe: %s", format_exception_short(e))
 
         try:
             log_error_to_obsidian(
@@ -77,7 +84,7 @@ async def voice_transcribe(duration: int = 6):
                 context="/voice/transcribe",
             )
         except Exception as log_exc:
-            print(f"Erro ao registrar erro no Obsidian: {log_exc}")
+            logger.warning("Erro ao registrar falha de transcrição no Obsidian: %s", log_exc)
 
         return {
             "text": "",
@@ -119,7 +126,7 @@ async def voice_transcribe_file(audio: UploadFile = File(...)):
         return {"text": transcription.text.strip()}
 
     except Exception as e:
-        print("ERRO /voice/transcribe-file:", e)
+        logger.error("Erro em /voice/transcribe-file: %s", format_exception_short(e))
 
         try:
             log_error_to_obsidian(
@@ -128,7 +135,7 @@ async def voice_transcribe_file(audio: UploadFile = File(...)):
                 user_message=audio.filename,
             )
         except Exception as log_exc:
-            print(f"Erro ao registrar erro no Obsidian: {log_exc}")
+            logger.warning("Erro ao registrar falha de arquivo no Obsidian: %s", log_exc)
 
         return {
             "text": "",
@@ -173,7 +180,7 @@ async def voice_chat(duration: int = 5, db: Session = Depends(get_db)):
         }
 
     except Exception as e:
-        print("ERRO /voice/chat:", e)
+        logger.error("Erro em /voice/chat: %s", format_exception_short(e))
 
         try:
             log_error_to_obsidian(
@@ -181,6 +188,6 @@ async def voice_chat(duration: int = 5, db: Session = Depends(get_db)):
                 context="/voice/chat",
             )
         except Exception as log_exc:
-            print(f"Erro ao registrar erro no Obsidian: {log_exc}")
+            logger.warning("Erro ao registrar falha de voice chat no Obsidian: %s", log_exc)
 
         return {"error": str(e)}

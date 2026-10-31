@@ -1,7 +1,14 @@
 import asyncio
 import json
+import logging
 from contextlib import suppress
 from pathlib import Path
+
+from backend.core.logging_config import configure_logging, format_exception_short
+
+
+configure_logging()
+logger = logging.getLogger(__name__)
 
 from fastapi import FastAPI, Depends, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -41,7 +48,7 @@ app = FastAPI()
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
-    print(f"ERRO GLOBAL: {exc}")
+    logger.exception("Erro global em %s %s", request.method, request.url.path)
 
     try:
         log_error_to_obsidian(
@@ -49,7 +56,7 @@ async def global_exception_handler(request: Request, exc: Exception):
             context=f"{request.method} {request.url.path}",
         )
     except Exception as log_exc:
-        print(f"Erro ao registrar erro global no Obsidian: {log_exc}")
+        logger.warning("Erro ao registrar erro global no Obsidian: %s", log_exc)
 
     return JSONResponse(
         status_code=500,
@@ -71,6 +78,12 @@ app.add_middleware(
 
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
+FAVICON_PATH = FRONTEND_DIR / "assets" / "logo-helix.png"
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    return FileResponse(FAVICON_PATH, media_type="image/png")
 
 if FRONTEND_DIR.exists():
     app.mount(
@@ -94,7 +107,7 @@ def startup():
         )
 
     except Exception as exc:
-        print(f"Erro ao registrar evento de startup no Obsidian: {exc}")
+        logger.warning("Erro ao registrar evento de startup no Obsidian: %s", exc)
 
 
 @app.get("/")
@@ -147,10 +160,7 @@ async def chat_stream(request: ChatRequest, db: Session = Depends(get_db)):
                 await queue.put(("result", result))
             except Exception as exc:
                 error_message = str(exc).strip() or type(exc).__name__
-                print(
-                    "Erro no streaming do chat: "
-                    f"{type(exc).__name__}: {error_message}"
-                )
+                logger.exception("Erro no streaming do chat: %s", error_message)
                 await queue.put(("error", error_message))
             finally:
                 await queue.put(("done", None))
@@ -202,8 +212,8 @@ async def tts(request: VoiceText):
         )
 
     except Exception as e:
-        print(f"ERRO NO /tts EDGE-TTS: {e}")
-        return {
-            "error": "Falha ao gerar áudio com edge-tts.",
-            "detail": str(e),
-        }
+        logger.error("Edge TTS indisponível: %s", format_exception_short(e))
+        return JSONResponse(
+            status_code=503,
+            content={"error": "Serviço de voz temporariamente indisponível."},
+        )
