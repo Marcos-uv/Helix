@@ -37,6 +37,10 @@ dist/
 build/
 .next/
 
+# .NET
+**/bin/
+**/obj/
+
 # Cache
 .cache/
 .pytest_cache/
