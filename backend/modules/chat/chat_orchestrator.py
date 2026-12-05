@@ -52,6 +52,7 @@ from backend.modules.chat.chat_history import (
     load_recent_history,
     save_history,
 )
+from backend.modules.chat.current_datetime import build_current_datetime_context
 from backend.modules.chat.chat_request_utils import (
     get_request_user_name,
     get_selected_provider,
@@ -811,6 +812,7 @@ Se perguntarem algo que pareça inventário da casa, dado pessoal, detalhe local
     if USE_SIMPLE_PERSONA_EXPERIMENT:
         prompt_parts = [
             HELIX_ACTIVE_PERSONA,
+            build_current_datetime_context(),
             public_context_guard,
             memory_context,
             global_recent_context,
@@ -821,6 +823,7 @@ Se perguntarem algo que pareça inventário da casa, dado pessoal, detalhe local
     else:
         prompt_parts = [
             persona_layers,
+            build_current_datetime_context(),
             public_context_guard,
             repertoire_context,
             memory_context,
