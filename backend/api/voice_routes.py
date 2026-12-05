@@ -1,6 +1,8 @@
 import logging
+import json
 import os
 import tempfile
+from time import perf_counter
 from pathlib import Path
 
 import httpx
@@ -16,7 +18,8 @@ from backend.core.logging_config import format_exception_short
 from backend.core.obsidian_service import log_error_to_obsidian
 from backend.core.voice_handler import listen_and_transcribe
 from backend.core.tts_edge import generate_tts_audio
-from backend.schemas.chat_schema import ChatRequest, TTSRequest
+from backend.core.tts_diagnostics import preserve_tts_sample
+from backend.schemas.chat_schema import ChatRequest, TTSRequest, VoicePlaybackMetric
 from backend.services.chat_service import process_chat_logic
 
 
@@ -24,19 +27,38 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 
+@router.post("/voice/metrics", status_code=204)
+async def voice_playback_metrics(metric: VoicePlaybackMetric):
+    logger.info("latency playback request_id=%s event=%s elapsed_ms=%.1f chunk_index=%s gap_ms=%s audio_duration_ms=%s audio_peak=%s",
+                metric.request_id, metric.event, metric.elapsed_ms, metric.chunk_index, metric.gap_ms,
+                metric.audio_duration_ms, metric.audio_peak)
+    return Response(status_code=204)
+
+
 @router.post("/tts")
 async def tts(request: TTSRequest):
+    started = perf_counter()
+    audio_path = None
     try:
+        logger.info("tts_text request_id=%s chunk_index=%s chars=%s text=%s",
+                    request.request_id or "untracked", request.chunk_index, len(request.text),
+                    json.dumps(request.text, ensure_ascii=False))
         logger.debug("/tts usando Edge TTS")
 
         audio_path = await generate_tts_audio(request.text)
         audio_bytes = Path(audio_path).read_bytes()
+        diagnostic_path = preserve_tts_sample(audio_bytes)
+        if diagnostic_path:
+            logger.info("tts_debug request_id=%s chunk_index=%s original_audio=%s",
+                        request.request_id or "untracked", request.chunk_index, diagnostic_path)
 
-        logger.debug("Edge TTS gerou %s bytes", len(audio_bytes))
+        logger.info("tts_audio request_id=%s chunk_index=%s bytes=%s",
+                    request.request_id or "untracked", request.chunk_index, len(audio_bytes))
 
         return Response(
             content=audio_bytes,
             media_type="audio/mpeg",
+            headers={"Server-Timing": f"tts;dur={(perf_counter() - started) * 1000:.1f}"},
         )
 
     except Exception as e:
@@ -55,9 +77,16 @@ async def tts(request: TTSRequest):
             status_code=503,
             content={"error": "Serviço de voz temporariamente indisponível."},
         )
+    finally:
+        logger.info("latency tts request_id=%s chunk_index=%s tts_ms=%.1f",
+                    request.request_id or "untracked", request.chunk_index,
+                    (perf_counter() - started) * 1000)
+        if audio_path:
+            Path(audio_path).unlink(missing_ok=True)
 
 @router.post("/voice/transcribe")
 async def voice_transcribe(duration: int = 6):
+    started = perf_counter()
     try:
         user_text = await run_in_threadpool(listen_and_transcribe, duration)
 
@@ -73,7 +102,7 @@ async def voice_transcribe(duration: int = 6):
                 "error": user_text,
             }
 
-        return {"text": user_text}
+        return {"text": user_text, "timings": {"capture_and_transcription_ms": round((perf_counter() - started) * 1000, 1)}}
 
     except Exception as e:
         logger.error("Erro em /voice/transcribe: %s", format_exception_short(e))
@@ -94,6 +123,7 @@ async def voice_transcribe(duration: int = 6):
 
 @router.post("/voice/transcribe-file")
 async def voice_transcribe_file(audio: UploadFile = File(...)):
+    started = perf_counter()
     _load_dotenv()
 
     audio_bytes = await audio.read()
@@ -123,7 +153,7 @@ async def voice_transcribe_file(audio: UploadFile = File(...)):
                 language="pt",
             )
 
-        return {"text": transcription.text.strip()}
+        return {"text": transcription.text.strip(), "timings": {"transcription_ms": round((perf_counter() - started) * 1000, 1)}}
 
     except Exception as e:
         logger.error("Erro em /voice/transcribe-file: %s", format_exception_short(e))
@@ -143,6 +173,7 @@ async def voice_transcribe_file(audio: UploadFile = File(...)):
         }
 
     finally:
+        logger.info("latency transcription_ms=%.1f", (perf_counter() - started) * 1000)
         await client.close()
 
         if temp_path:

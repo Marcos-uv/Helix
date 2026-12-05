@@ -45,8 +45,6 @@ let activeRecorderStream = null;
 let recorderSafetyTimer = null;
 let activeTtsAudio = null;
 
-const TTS_LEADING_SILENCE_MS = 500;
-
 const storedVoiceVolume = localStorage.getItem("helix_voice_volume");
 const parsedVoiceVolume = storedVoiceVolume === null ? Number.NaN : Number(storedVoiceVolume);
 let voiceVolume = Number.isFinite(parsedVoiceVolume)
@@ -329,131 +327,314 @@ function finishSpeaking() {
   setInteractionState("idle", "Clique no microfone para falar");
 }
 
-function speakFallback(text) {
-  if (!("speechSynthesis" in window)) {
-    finishSpeaking();
-    return;
-  }
+// One request owns its audio queue; synthesis overlaps playback, in order.
+let activeSpeechSession = null;
 
-  speechSynthesis.cancel();
-
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = "pt-BR";
-  utterance.rate = 0.94;
-  utterance.pitch = 0.98;
-  utterance.volume = voiceVolume;
-
-  utterance.onend = finishSpeaking;
-  utterance.onerror = finishSpeaking;
-
-  speechSynthesis.speak(utterance);
-}
-
-function createSilentWavBlob(durationMs) {
-  const sampleRate = 8000;
-  const channelCount = 1;
-  const bytesPerSample = 2;
-  const sampleCount = Math.ceil((sampleRate * durationMs) / 1000);
-  const dataSize = sampleCount * channelCount * bytesPerSample;
-  const buffer = new ArrayBuffer(44 + dataSize);
-  const view = new DataView(buffer);
-
-  const writeText = (offset, value) => {
-    for (let index = 0; index < value.length; index += 1) {
-      view.setUint8(offset + index, value.charCodeAt(index));
-    }
-  };
-
-  writeText(0, "RIFF");
-  view.setUint32(4, 36 + dataSize, true);
-  writeText(8, "WAVE");
-  writeText(12, "fmt ");
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, channelCount, true);
-  view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * channelCount * bytesPerSample, true);
-  view.setUint16(32, channelCount * bytesPerSample, true);
-  view.setUint16(34, bytesPerSample * 8, true);
-  writeText(36, "data");
-  view.setUint32(40, dataSize, true);
-
-  return new Blob([buffer], { type: "audio/wav" });
-}
-
-async function warmUpAudioOutput() {
-  const silenceBlob = createSilentWavBlob(TTS_LEADING_SILENCE_MS);
-  const silenceUrl = URL.createObjectURL(silenceBlob);
-  const silence = new Audio(silenceUrl);
-
+async function prepareOpeningAudio(blob) {
+  const AudioContext = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContext) return { blob, leadingMs: 0 };
+  let context;
   try {
-    await new Promise((resolve, reject) => {
-      silence.onended = resolve;
-      silence.onerror = reject;
-      silence.play().catch(reject);
-    });
+    context = new AudioContext();
+    const decoded = await context.decodeAudioData(await blob.arrayBuffer());
+    // Silence belongs to the SAME file as the voice, so output activation
+    // cannot consume the first syllable between two separate players.
+    const leadingMs = 1200;
+    const padding = Math.ceil(decoded.sampleRate * leadingMs / 1000);
+    const frames = padding + decoded.length;
+    const channels = decoded.numberOfChannels;
+    const bytes = new ArrayBuffer(44 + frames * channels * 2);
+    const view = new DataView(bytes);
+    const label = (offset, text) => {
+      for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
+    };
+    label(0, "RIFF"); view.setUint32(4, bytes.byteLength - 8, true);
+    label(8, "WAVE"); label(12, "fmt "); view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true); view.setUint16(22, channels, true);
+    view.setUint32(24, decoded.sampleRate, true);
+    view.setUint32(28, decoded.sampleRate * channels * 2, true);
+    view.setUint16(32, channels * 2, true); view.setUint16(34, 16, true);
+    label(36, "data"); view.setUint32(40, frames * channels * 2, true);
+    let peak = 0;
+    for (let channel = 0; channel < channels; channel++) {
+      const samples = decoded.getChannelData(channel);
+      for (let frame = 0; frame < samples.length; frame++) {
+        const value = Math.max(-1, Math.min(1, samples[frame]));
+        peak = Math.max(peak, Math.abs(value));
+        view.setInt16(44 + ((frame + padding) * channels + channel) * 2,
+          Math.round(value * (value < 0 ? 32768 : 32767)), true);
+      }
+    }
+    return { blob: new Blob([bytes], { type: "audio/wav" }), leadingMs,
+      sourceDurationMs: Math.round(decoded.length / decoded.sampleRate * 1000), peak };
   } catch (error) {
-    console.debug("Não foi possível pré-aquecer a saída de áudio:", error);
+    console.warn("Não foi possível preparar a margem inicial do áudio", error);
+    return { blob, leadingMs: 0 };
   } finally {
-    URL.revokeObjectURL(silenceUrl);
+    if (context) await context.close().catch(() => {});
   }
+}
+
+function createSpeechSession(started, requestId = null) {
+  activeSpeechSession?.cancel();
+  const controller = new AbortController();
+  let buffer = "";
+  const generation = [Promise.resolve(), Promise.resolve()];
+  let completedChunks = 0;
+  let windowWaiters = [];
+  let lastAudioEnd = null;
+  let terminalReported = false;
+  let playback = Promise.resolve();
+  let cancelled = false;
+  let firstAudio = false;
+  let chunkIndex = 0;
+  let stopPlayback = null;
+  const metrics = { request_id: requestId, tts_ms: [], first_audio_ms: null, gaps_ms: [] };
+  isSpeaking = true;
+
+  function report(event, index = null, gap = null, audio = null) {
+    if (!requestId) return;
+    // Report numbers only: no message, transcript or generated text.
+    fetch(`${API_BASE_URL}/voice/metrics`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ request_id: requestId, event,
+        elapsed_ms: Math.round(performance.now() - started), chunk_index: index, gap_ms: gap,
+        audio_duration_ms: audio?.sourceDurationMs ?? null, audio_peak: audio?.peak ?? null }),
+    }).catch(() => {});
+  }
+  function wakeWindow() {
+    windowWaiters.splice(0).forEach(resolve => resolve());
+  }
+  function splitLongText(text) {
+    const parts = [];
+    let rest = text.trim();
+    while (true) {
+      const opening = chunkIndex === 0 && parts.length === 0;
+      const limit = opening ? 90 : 180;
+      const pauseMinimum = opening ? 35 : 70;
+      if (rest.length <= limit) break;
+      const prefix = rest.slice(0, limit + 1);
+      let end = Math.max(prefix.lastIndexOf(", "), prefix.lastIndexOf("; "), prefix.lastIndexOf(": "));
+      if (end >= pauseMinimum) end += 1;
+      else end = prefix.lastIndexOf(" ");
+      if (end <= 0) break; // Never cut inside a word.
+      parts.push(rest.slice(0, end));
+      rest = rest.slice(end).trimStart();
+    }
+    if (rest) parts.push(rest);
+    return parts;
+  }
+  function enqueue(text) {
+    const clean = text.replace(/```[\s\S]*?```/g, " ")
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+      .replace(/[*_`#]/g, "").trim();
+    for (const part of splitLongText(clean)) enqueueChunk(part);
+  }
+  function enqueueChunk(clean) {
+    if (!clean) return;
+    const index = chunkIndex++;
+    // Catch immediately, including prefetched requests waiting for playback.
+    const lane = index % 2;
+    const prepared = generation[lane].then(async () => {
+      // At most two syntheses in flight and three chunks ahead of playback.
+      while (!cancelled && index >= completedChunks + 3) {
+        await new Promise(resolve => windowWaiters.push(resolve));
+      }
+      if (cancelled) return null;
+      const t0 = performance.now();
+      const response = await fetch(`${API_BASE_URL}/tts`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: clean, request_id: requestId, chunk_index: index }), signal: controller.signal,
+      });
+      if (!response.ok || !(response.headers.get("content-type") || "").includes("audio")) {
+        throw new Error("TTS indisponível");
+      }
+      const blob = await response.blob();
+      metrics.tts_ms.push(Math.round(performance.now() - t0));
+      return index === 0 ? await prepareOpeningAudio(blob) : { blob, leadingMs: 0 };
+    }).catch(error => ({ error }));
+    generation[lane] = prepared.then(() => undefined);
+    playback = playback.then(async () => {
+      const result = await prepared;
+      if (cancelled || !result) return;
+      if (result.sourceDurationMs !== undefined) report("audio_prepared", index, null, result);
+      setInteractionState("speaking", "Falando...");
+      let chunkStarted = false;
+      function onStart() {
+        if (chunkStarted || cancelled) return;
+        chunkStarted = true;
+        const gap = lastAudioEnd === null ? null : Math.round(performance.now() - lastAudioEnd);
+        if (gap !== null) metrics.gaps_ms.push(gap);
+        report(firstAudio ? "chunk_started" : "first_audio", index, gap);
+        if (!firstAudio) {
+          firstAudio = true;
+          metrics.first_audio_ms = Math.round(performance.now() - started);
+        }
+        window.HELIX_AUDIO_LEVEL = 0.75;
+      }
+      if (!result.error) {
+        const url = URL.createObjectURL(result.blob);
+        const audio = new Audio(url);
+        audio.volume = voiceVolume;
+        activeTtsAudio = audio;
+        let onsetTimer = null;
+        try {
+          await new Promise((resolve, reject) => {
+            stopPlayback = resolve;
+            audio.onplaying = () => {
+              if (result.leadingMs) {
+                // Account for the known silent lead-in in the voice timing.
+                if (onsetTimer === null) onsetTimer = setTimeout(onStart, result.leadingMs);
+              } else onStart();
+            };
+            audio.onended = () => { lastAudioEnd = performance.now(); resolve(); };
+            audio.onerror = reject;
+            audio.play().catch(reject);
+          });
+          return;
+        } catch (error) {
+          console.warn("Falha no áudio; usando voz do navegador", error);
+        } finally {
+          if (onsetTimer !== null) clearTimeout(onsetTimer);
+          audio.pause();
+          URL.revokeObjectURL(url);
+          if (activeTtsAudio === audio) activeTtsAudio = null;
+          stopPlayback = null;
+        }
+      }
+      if (!cancelled && "speechSynthesis" in window) {
+        await new Promise(resolve => {
+          const utterance = new SpeechSynthesisUtterance(clean);
+          utterance.lang = "pt-BR";
+          utterance.volume = voiceVolume;
+          utterance.onstart = onStart;
+          utterance.onend = () => { lastAudioEnd = performance.now(); resolve(); };
+          utterance.onerror = resolve;
+          stopPlayback = resolve;
+          speechSynthesis.speak(utterance);
+        });
+        stopPlayback = null;
+      }
+    }).finally(() => {
+      completedChunks = index + 1;
+      wakeWindow();
+    });
+  }
+
+  const session = {
+    metrics,
+    push(text) {
+      buffer += text;
+      // Keep the trailing sentence until punctuation is followed by whitespace.
+      // Code blocks are retained until the final flush, then removed.
+      if (buffer.includes("```")) return;
+      // Release the opening phrase before the full sentence is available.
+      // Prefer an existing pause; otherwise use a complete word around 90 chars.
+      if (chunkIndex === 0 && !buffer.includes("[")) {
+        const prefix = buffer.slice(0, 91);
+        const pause = /[,;:]\s+/g;
+        let candidate;
+        let openingEnd = 0;
+        while ((candidate = pause.exec(prefix))) {
+          if (candidate.index >= 35) {
+            openingEnd = candidate.index + 1;
+            break;
+          }
+        }
+        // A complete earlier sentence is a better opening than a later comma.
+        const sentence = /[.!?…]+["”')]*\s+|\n+/u.exec(prefix);
+        if (sentence && (!openingEnd || sentence.index < openingEnd)) {
+          openingEnd = sentence.index + sentence[0].length;
+        }
+        if (!openingEnd && buffer.length > 90) openingEnd = prefix.lastIndexOf(" ");
+        if (openingEnd > 0) {
+          enqueue(buffer.slice(0, openingEnd));
+          buffer = buffer.slice(openingEnd).trimStart();
+        }
+      }
+      let match;
+      while ((match = /[.!?…]+["”')]*\s+|\n+/u.exec(buffer))) {
+        const end = match.index + match[0].length;
+        enqueue(buffer.slice(0, end));
+        buffer = buffer.slice(end);
+      }
+      // Flush long, unfinished sentences at word boundaries.
+      if (buffer.length > 180 && !buffer.includes("```")) {
+        const parts = splitLongText(buffer);
+        while (parts.length > 1) enqueue(parts.shift());
+        buffer = parts[0] || "";
+      }
+    },
+    async finish() {
+      enqueue(buffer);
+      buffer = "";
+      await playback;
+      metrics.audio_done_ms = Math.round(performance.now() - started);
+      if (!terminalReported) {
+        terminalReported = true;
+        report("completed");
+      }
+      if (activeSpeechSession === session) {
+        activeSpeechSession = null;
+        finishSpeaking();
+      }
+    },
+    cancel() {
+      cancelled = true;
+      wakeWindow();
+      if (!terminalReported) {
+        terminalReported = true;
+        report("cancelled");
+      }
+      if (activeSpeechSession === session) activeSpeechSession = null;
+      controller.abort();
+      activeTtsAudio?.pause();
+      activeTtsAudio = null;
+      if ("speechSynthesis" in window) speechSynthesis.cancel();
+      stopPlayback?.();
+      window.HELIX_AUDIO_LEVEL = 0;
+    },
+  };
+  activeSpeechSession = session;
+  return session;
 }
 
 async function speak(text) {
-  if (!text) {
-    finishSpeaking();
-    return;
+  const session = createSpeechSession(performance.now());
+  session.push(text || "");
+  await session.finish();
+}
+
+async function readVoiceChat(response, onToken) {
+  if (!response.ok) throw new Error(`Chat HTTP ${response.status}`);
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let result = null;
+  function consume(line) {
+    if (!line.trim()) return;
+    const event = JSON.parse(line);
+    if (event.type === "token") onToken(String(event.data || ""));
+    if (event.type === "result") result = event.data;
+    if (event.type === "error") throw new Error(event.data);
   }
-
-  isSpeaking = true;
-  stopSystemMonitor();
-  setInteractionState("speaking", "Falando...");
-
   try {
-    const response = await fetch(`${API_BASE_URL}/tts`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ text }),
-    });
-
-    const contentType = response.headers.get("content-type") || "";
-
-    if (!response.ok || !contentType.includes("audio")) {
-      throw new Error("TTS remoto indisponível");
+    while (true) {
+      const { value, done } = await reader.read();
+      buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+      let end;
+      while ((end = buffer.indexOf("\n")) >= 0) {
+        consume(buffer.slice(0, end));
+        buffer = buffer.slice(end + 1);
+      }
+      if (done) break;
     }
-
-    const audioBlob = await response.blob();
-    const audioUrl = URL.createObjectURL(audioBlob);
-    const audio = new Audio(audioUrl);
-    audio.volume = voiceVolume;
-    activeTtsAudio = audio;
-
-    audio.onplay = () => {
-      window.HELIX_AUDIO_LEVEL = 0.75;
-    };
-
-    audio.onended = () => {
-      activeTtsAudio = null;
-      window.HELIX_AUDIO_LEVEL = 0;
-      URL.revokeObjectURL(audioUrl);
-      finishSpeaking();
-    };
-
-    audio.onerror = () => {
-      activeTtsAudio = null;
-      window.HELIX_AUDIO_LEVEL = 0;
-      URL.revokeObjectURL(audioUrl);
-      speakFallback(text);
-    };
-
-    await warmUpAudioOutput();
-    await audio.play();
-  } catch (error) {
-    console.warn("Usando fallback do navegador:", error);
-    window.HELIX_AUDIO_LEVEL = 0.35;
-    speakFallback(text);
+    consume(buffer);
+    if (!result) throw new Error("Resposta incompleta");
+    return result;
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
   }
 }
 
@@ -512,21 +693,32 @@ async function sendMessage(message, voiceMode = false) {
   const conversationId = getCurrentConversationId(voiceMode);
   window.helixSpace.busy(true);
 
+  const started = performance.now();
+  const requestId = crypto.randomUUID();
+  const speech = createSpeechSession(started, requestId);
+  let receivedTokens = false;
+  let firstTokenMs = null;
   try {
-    const response = await fetch(`${API_BASE_URL}/chat`, {
+    const response = await fetch(`${API_BASE_URL}/chat/stream`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
         message: cleanMessage,
+        request_id: requestId,
         voice_mode: voiceMode,
         ...window.helixSpace.payload(),
         conversation_id: conversationId,
       }),
     });
 
-    const data = await response.json();
+    const data = await readVoiceChat(response, token => {
+      receivedTokens = true;
+      if (firstTokenMs === null) firstTokenMs = Math.round(performance.now() - started);
+      speech.push(token);
+    });
+    const textDoneMs = Math.round(performance.now() - started);
 
     if (data.conversation_id) {
       saveCurrentConversationId(voiceMode, data.conversation_id);
@@ -544,14 +736,36 @@ async function sendMessage(message, voiceMode = false) {
     addMessage("helix", helixResponse);
 
     if (data.error) {
+      speech.cancel();
+      isSpeaking = false;
       setInteractionState("error", "Erro na resposta");
       startSystemMonitor();
       scheduleListening(1000);
       return;
     }
 
-    await speak(helixSpeechResponse);
+    if (data.muted) {
+      speech.cancel();
+      isSpeaking = false;
+      finishSpeaking();
+    } else {
+      if (!receivedTokens) speech.push(helixSpeechResponse);
+      await speech.finish();
+    }
+    window.HELIX_LAST_LATENCY = {
+      server: data.timings, first_token_ms: firstTokenMs,
+      text_done_ms: textDoneMs, ...speech.metrics,
+    };
+    console.info("Helix latência (ms)", window.HELIX_LAST_LATENCY);
+    if (!window.helixSpace.public) {
+      const firstAudio = speech.metrics.first_audio_ms;
+      addActivity(`Texto: ${(textDoneMs / 1000).toFixed(1)} s · Início da voz: ${
+        firstAudio === null ? "indisponível" : `${(firstAudio / 1000).toFixed(1)} s`
+      }`);
+    }
   } catch (error) {
+    speech.cancel();
+    isSpeaking = false;
     console.error(error);
     addMessage("helix", "Erro ao conectar com o backend do Helix.");
     setInteractionState("error", "Backend offline");
@@ -982,6 +1196,7 @@ function toggleLiveMode() {
 
   clearTimeout(restartTimer);
   stopListening();
+  activeSpeechSession?.cancel();
 
   if ("speechSynthesis" in window) {
     speechSynthesis.cancel();

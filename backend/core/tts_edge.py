@@ -11,7 +11,8 @@ async def generate_tts_audio(text: str) -> Path:
     if not text or not text.strip():
         raise ValueError("Texto vazio para TTS.")
 
-    output_path = Path(tempfile.gettempdir()) / "helix_tts.mp3"
+    with tempfile.NamedTemporaryFile(prefix="helix_tts_", suffix=".mp3", delete=False) as audio:
+        output_path = Path(audio.name)
 
     communicate = edge_tts.Communicate(
         text=text.strip(),
@@ -21,6 +22,10 @@ async def generate_tts_audio(text: str) -> Path:
         pitch="+0Hz",
     )
 
-    await communicate.save(str(output_path))
+    try:
+        await communicate.save(str(output_path))
+    except BaseException:
+        output_path.unlink(missing_ok=True)
+        raise
 
     return output_path

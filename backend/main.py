@@ -4,7 +4,7 @@ import logging
 from contextlib import suppress
 from pathlib import Path
 
-from backend.core.logging_config import configure_logging, format_exception_short
+from backend.core.logging_config import configure_logging
 
 
 configure_logging()
@@ -30,11 +30,9 @@ from backend.core.obsidian_service import (
     log_event_to_obsidian,
 )
 from fastapi.responses import FileResponse
-from backend.core.tts_edge import generate_tts_audio
 
 from backend.schemas.chat_schema import ChatRequest
 from backend.services.chat_service import process_chat_logic
-from pydantic import BaseModel
 from backend.api import app_registry_routes
 from backend.api.routes.web_routes import router as web_router
 from backend.api.routes import conversation_routes
@@ -197,23 +195,3 @@ async def chat_stream(request: ChatRequest, db: Session = Depends(get_db)):
             "X-Accel-Buffering": "no",
         },
     )
-
-class VoiceText(BaseModel):
-    text: str
-@app.post("/tts")
-async def tts(request: VoiceText):
-    try:
-        audio_path = await generate_tts_audio(request.text)
-
-        return FileResponse(
-            path=str(audio_path),
-            media_type="audio/mpeg",
-            filename="helix_tts.mp3",
-        )
-
-    except Exception as e:
-        logger.error("Edge TTS indisponível: %s", format_exception_short(e))
-        return JSONResponse(
-            status_code=503,
-            content={"error": "Serviço de voz temporariamente indisponível."},
-        )
