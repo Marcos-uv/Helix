@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from backend.modules.chat.latency import mark, measured_chat
 
 from sqlalchemy.orm import Session
 
@@ -864,6 +865,7 @@ Se perguntarem algo que pareça inventário da casa, dado pessoal, detalhe local
 
     provider = get_selected_provider(request)
 
+    mark("model_start_ms")
     if on_token is not None and not public_mode:
         chunks = []
 
@@ -875,6 +877,7 @@ Se perguntarem algo que pareça inventário da casa, dado pessoal, detalhe local
             num_predict=request.num_predict,
         ):
             chunks.append(chunk)
+            mark("first_token_ms")
             await on_token(chunk)
 
         ai_response = "".join(chunks)
@@ -887,6 +890,7 @@ Se perguntarem algo que pareça inventário da casa, dado pessoal, detalhe local
             num_predict=request.num_predict,
         )
 
+    mark("model_done_ms")
     ai_response = sanitize_helix_response(ai_response)
 
     if not USE_SIMPLE_PERSONA_EXPERIMENT:
@@ -937,6 +941,7 @@ Se perguntarem algo que pareça inventário da casa, dado pessoal, detalhe local
     )
 
 
+@measured_chat
 async def process_chat_logic(request, db: Session, on_token=None):
     user_message = request.message.strip()
     user_name = get_request_user_name(request)

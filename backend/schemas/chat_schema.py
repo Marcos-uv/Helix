@@ -15,6 +15,7 @@ ChatSource = Literal[
 
 class ChatRequest(BaseModel):
     message: str
+    request_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{16,64}$")
     user_name: str = "usuario"
 
     conversation_id: int | None = None
@@ -34,3 +35,15 @@ class ChatRequest(BaseModel):
 
 class TTSRequest(BaseModel):
     text: str
+    request_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{16,64}$")
+    chunk_index: int | None = Field(default=None, ge=0)
+
+
+class VoicePlaybackMetric(BaseModel):
+    request_id: str = Field(pattern=r"^[A-Za-z0-9_-]{16,64}$")
+    event: Literal["audio_prepared", "first_audio", "chunk_started", "completed", "cancelled"]
+    elapsed_ms: float = Field(ge=0, le=3_600_000)
+    chunk_index: int | None = Field(default=None, ge=0)
+    gap_ms: float | None = Field(default=None, ge=0, le=3_600_000)
+    audio_duration_ms: float | None = Field(default=None, ge=0, le=3_600_000)
+    audio_peak: float | None = Field(default=None, ge=0, le=1)
