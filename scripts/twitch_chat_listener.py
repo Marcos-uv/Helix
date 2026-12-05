@@ -12,15 +12,17 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from scripts.twitch_health import validate_twitch, wait_for_backend, probe_irc
+
 
 def load_local_env() -> None:
-    env_path = Path.cwd() / ".env"
+    env_path = PROJECT_ROOT / ".env"
 
     if not env_path.exists():
         return
 
     for raw_line in env_path.read_text(
-        encoding="utf-8",
+        encoding="utf-8-sig",
     ).splitlines():
         line = raw_line.strip()
 
@@ -124,6 +126,9 @@ def send_to_helix(
             return None
 
         data = response.json()
+        if data.get("muted"):
+            print("[Helix] Voz pausada; resposta não será reproduzida.")
+            return None
 
         returned_conversation_id = data.get(
             "conversation_id",
@@ -146,8 +151,8 @@ def send_to_helix(
             )
 
         helix_response = (
-            data.get("response")
-            or str(data)
+            data.get("speech_response")
+            or data.get("response")
         )
 
         print("[Helix]")
@@ -288,6 +293,26 @@ def parse_privmsg(
 
 
 def main() -> None:
+    try:
+        health = validate_twitch(TWITCH_BOT_TOKEN, TWITCH_BOT_NICK, TWITCH_CHANNEL)
+    except RuntimeError as exc:
+        print(f"[Twitch] {exc}")
+        raise SystemExit(1) from None
+    print(f"[Twitch] Token válido. Conta: {health['login']}. Canal: {health['channel']}.")
+    print(f"[Twitch] Permissões: {', '.join(health['scopes'])}. expires_in informado pela Twitch: {health['expires_in']}.")
+    if "--check" in sys.argv or "--check-irc" in sys.argv:
+        if "--check-irc" in sys.argv:
+            try:
+                probe_irc(TWITCH_BOT_TOKEN, TWITCH_BOT_NICK, TWITCH_CHANNEL)
+                print("[Twitch] Autenticação IRC e entrada no canal confirmadas. Nenhuma mensagem enviada.")
+            except RuntimeError as exc:
+                raise SystemExit(str(exc)) from None
+        backend_ok = wait_for_backend(HELIX_API_URL, timeout=0)
+        print("[Backend] " + ("Disponível." if backend_ok else "Desligado ou indisponível; inicie o backend antes do listener."))
+        return
+    print("[Twitch] Aguardando o backend...")
+    if not wait_for_backend(HELIX_API_URL):
+        raise SystemExit("Backend não ficou disponível em 45 segundos. Confira a porta e HELIX_API_URL.")
     print("🔌 Conectando no chat da Twitch...")
 
     raw_socket = socket.socket()
@@ -307,7 +332,7 @@ def main() -> None:
     )
 
     twitch_socket.send(
-        f"PASS {TWITCH_BOT_TOKEN}\r\n".encode(
+        f"PASS oauth:{TWITCH_BOT_TOKEN.removeprefix('oauth:')}\r\n".encode(
             "utf-8",
         )
     )
@@ -325,7 +350,7 @@ def main() -> None:
     )
 
     print(
-        f"Conectado como: {TWITCH_BOT_NICK}",
+        f"Autenticação enviada para: {TWITCH_BOT_NICK}",
     )
 
     print(
@@ -370,6 +395,14 @@ def main() -> None:
         for line in lines:
             if not line:
                 continue
+
+            if "Login authentication failed" in line or "Improperly formatted auth" in line:
+                twitch_socket.close()
+                raise SystemExit("A Twitch recusou a autenticação IRC. Confira ou renove o token.")
+            if " 001 " in line:
+                print("[Twitch] Autenticação IRC confirmada.")
+            if " 366 " in line:
+                print(f"[Twitch] Entrada no canal #{TWITCH_CHANNEL} confirmada. Ouvindo mensagens.")
 
             #print(f"[RAW] {line}")
 
