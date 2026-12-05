@@ -14,7 +14,7 @@ const center = {
   y: canvas.height / 2,
 };
 
-const POINTS = 270;
+const POINTS = 190;
 const RADIUS = 178;
 
 const points = [];
@@ -36,7 +36,7 @@ for (let i = 0; i < POINTS; i += 1) {
 
 const particles = [];
 
-for (let i = 0; i < 60; i += 1) {
+for (let i = 0; i < 36; i += 1) {
   particles.push({
     angle: Math.random() * Math.PI * 2,
     radius: 185 + Math.random() * 170,
@@ -46,7 +46,7 @@ for (let i = 0; i < 60; i += 1) {
   });
 }
 
-const flowFilaments = Array.from({ length: 38 }, (_, index) => ({
+const flowFilaments = Array.from({ length: 24 }, (_, index) => ({
   side: index % 2 === 0 ? 1 : -1,
   spread: 72 + (index % 19) * 8.4,
   phase: index * 0.73,
@@ -54,6 +54,21 @@ const flowFilaments = Array.from({ length: 38 }, (_, index) => ({
   alpha: 0.12 + (index % 5) * 0.025,
   width: index % 6 === 0 ? 1.55 : 0.82,
 }));
+
+const projectedPoints = points.map(() => ({
+  x: 0,
+  y: 0,
+  z: 0,
+  size: 0,
+  alpha: 0,
+  glow: 0,
+  type: "node",
+  renderSize: 0,
+}));
+
+const glowSpriteCache = new Map();
+let flowGradientCache = null;
+let flowGradientKey = "";
 
 const state = {
   speed: 0.0038,
@@ -68,6 +83,7 @@ const state = {
 
 let rotation = 0;
 let scanAngle = 0;
+let lastFrameTime = performance.now();
 
 function lerp(current, target, amount) {
   return current + (target - current) * amount;
@@ -139,18 +155,72 @@ function getTargetState() {
   };
 }
 
-function updateState() {
+function updateState(deltaScale = 1) {
   const target = getTargetState();
   const audioTarget = clamp(window.HELIX_AUDIO_LEVEL || 0, 0, 1);
+  const stateSmoothing = 1 - Math.pow(0.95, deltaScale);
+  const audioSmoothing = 1 - Math.pow(0.84, deltaScale);
 
-  state.speed = lerp(state.speed, target.speed, 0.05);
-  state.radiusPulse = lerp(state.radiusPulse, target.radiusPulse, 0.05);
-  state.lineAlpha = lerp(state.lineAlpha, target.lineAlpha, 0.05);
-  state.pointGlow = lerp(state.pointGlow, target.pointGlow, 0.05);
-  state.coreGlow = lerp(state.coreGlow, target.coreGlow, 0.05);
-  state.ringAlpha = lerp(state.ringAlpha, target.ringAlpha, 0.05);
-  state.scanAlpha = lerp(state.scanAlpha, target.scanAlpha, 0.05);
-  state.audio = lerp(state.audio, audioTarget, 0.16);
+  state.speed = lerp(state.speed, target.speed, stateSmoothing);
+  state.radiusPulse = lerp(state.radiusPulse, target.radiusPulse, stateSmoothing);
+  state.lineAlpha = lerp(state.lineAlpha, target.lineAlpha, stateSmoothing);
+  state.pointGlow = lerp(state.pointGlow, target.pointGlow, stateSmoothing);
+  state.coreGlow = lerp(state.coreGlow, target.coreGlow, stateSmoothing);
+  state.ringAlpha = lerp(state.ringAlpha, target.ringAlpha, stateSmoothing);
+  state.scanAlpha = lerp(state.scanAlpha, target.scanAlpha, stateSmoothing);
+  state.audio = lerp(state.audio, audioTarget, audioSmoothing);
+}
+
+function getGlowSprite(rgb) {
+  if (glowSpriteCache.has(rgb)) {
+    return glowSpriteCache.get(rgb);
+  }
+
+  const sprite = document.createElement("canvas");
+  const spriteSize = 72;
+  const spriteCenter = spriteSize / 2;
+  sprite.width = spriteSize;
+  sprite.height = spriteSize;
+
+  const spriteContext = sprite.getContext("2d");
+  const gradient = spriteContext.createRadialGradient(
+    spriteCenter,
+    spriteCenter,
+    0,
+    spriteCenter,
+    spriteCenter,
+    spriteCenter
+  );
+  gradient.addColorStop(0, `rgba(${rgb}, 0.95)`);
+  gradient.addColorStop(0.18, `rgba(${rgb}, 0.58)`);
+  gradient.addColorStop(0.52, `rgba(${rgb}, 0.16)`);
+  gradient.addColorStop(1, `rgba(${rgb}, 0)`);
+  spriteContext.fillStyle = gradient;
+  spriteContext.fillRect(0, 0, spriteSize, spriteSize);
+
+  glowSpriteCache.set(rgb, sprite);
+  return sprite;
+}
+
+function getFlowGradient(colors) {
+  const cacheKey = `${colors.primary}|${colors.secondary}`;
+
+  if (flowGradientCache && flowGradientKey === cacheKey) {
+    return flowGradientCache;
+  }
+
+  const startX = center.x - 365;
+  const endX = center.x + 365;
+  const gradient = ctx.createLinearGradient(startX, 0, endX, 0);
+  gradient.addColorStop(0, `rgba(${colors.primary}, 0)`);
+  gradient.addColorStop(0.18, `rgba(${colors.primary}, 0.7)`);
+  gradient.addColorStop(0.5, `rgba(${colors.secondary}, 1)`);
+  gradient.addColorStop(0.82, `rgba(${colors.primary}, 0.7)`);
+  gradient.addColorStop(1, `rgba(${colors.primary}, 0)`);
+
+  flowGradientKey = cacheKey;
+  flowGradientCache = gradient;
+  return gradient;
 }
 
 function rotateY(point, angle) {
@@ -356,11 +426,12 @@ function drawScanningBeam(time, pulse) {
   ctx.restore();
 }
 
-function drawOrbitParticles(time, pulse) {
+function drawOrbitParticles(time, pulse, deltaScale) {
   const colors = getModeColor();
+  const glowSprite = getGlowSprite(colors.secondary);
 
   particles.forEach((particle) => {
-    particle.angle += particle.speed * (1 + state.audio * 2);
+    particle.angle += particle.speed * (1 + state.audio * 2) * deltaScale;
 
     const wave = Math.sin(time * 0.7 + particle.radius * 0.01) * 5;
     const radius = (particle.radius + wave) * pulse;
@@ -368,20 +439,18 @@ function drawOrbitParticles(time, pulse) {
     const x = center.x + Math.cos(particle.angle) * radius;
     const y = center.y + Math.sin(particle.angle) * radius * 0.72;
 
-    ctx.beginPath();
-    ctx.arc(x, y, particle.size + state.audio * 1.2, 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(${colors.secondary}, ${particle.alpha * (0.7 + state.ringAlpha)})`;
-    ctx.shadowBlur = 8 + state.audio * 12;
-    ctx.shadowColor = `rgba(${colors.secondary}, 0.8)`;
-    ctx.fill();
+    const size = (12 + particle.size * 5 + state.audio * 8) * pulse;
+    ctx.globalAlpha = particle.alpha * (0.7 + state.ringAlpha);
+    ctx.drawImage(glowSprite, x - size / 2, y - size / 2, size, size);
   });
 
-  ctx.shadowBlur = 0;
+  ctx.globalAlpha = 1;
 }
 
 function drawFlowFilaments(time, pulse) {
   const colors = getModeColor();
   const activity = 1 + state.audio * 1.8 + (window.HELIX_ORB_MODE === "processing" ? 0.45 : 0);
+  const gradient = getFlowGradient(colors);
 
   ctx.save();
   ctx.lineCap = "round";
@@ -394,13 +463,6 @@ function drawFlowFilaments(time, pulse) {
     const sweep = Math.sin(time * 0.12 + filament.phase) * 44;
     const startX = center.x - 365;
     const endX = center.x + 365;
-
-    const gradient = ctx.createLinearGradient(startX, 0, endX, 0);
-    gradient.addColorStop(0, `rgba(${colors.primary}, 0)`);
-    gradient.addColorStop(0.18, `rgba(${colors.primary}, ${filament.alpha * (0.55 + state.ringAlpha)})`);
-    gradient.addColorStop(0.5, `rgba(${colors.secondary}, ${filament.alpha * 1.35 * (0.55 + state.ringAlpha)})`);
-    gradient.addColorStop(0.82, `rgba(${colors.primary}, ${filament.alpha * (0.55 + state.ringAlpha)})`);
-    gradient.addColorStop(1, `rgba(${colors.primary}, 0)`);
 
     ctx.beginPath();
     ctx.moveTo(startX, edgeY + sweep * 0.45);
@@ -421,14 +483,12 @@ function drawFlowFilaments(time, pulse) {
       edgeY - sweep * 0.45
     );
     ctx.strokeStyle = gradient;
+    ctx.globalAlpha = filament.alpha * (0.72 + state.ringAlpha);
     ctx.lineWidth = filament.width + state.audio * 0.55;
-    ctx.shadowBlur = index % 6 === 0 ? 16 : 6;
-    ctx.shadowColor = `rgba(${colors.primary}, 0.42)`;
     ctx.stroke();
   });
 
   ctx.restore();
-  ctx.shadowBlur = 0;
 }
 
 function drawOrganicHalo(time, pulse) {
@@ -441,8 +501,8 @@ function drawOrganicHalo(time, pulse) {
 
   for (let layer = 0; layer < 3; layer += 1) {
     ctx.beginPath();
-    for (let step = 0; step <= 180; step += 1) {
-      const angle = (step / 180) * Math.PI * 2;
+    for (let step = 0; step <= 120; step += 1) {
+      const angle = (step / 120) * Math.PI * 2;
       const ripple =
         Math.sin(angle * (3 + layer) + time * (0.18 + layer * 0.03)) * (8 + layer * 3) +
         Math.cos(angle * 7 - time * 0.14 + layer) * 4;
@@ -462,94 +522,138 @@ function drawOrganicHalo(time, pulse) {
 }
 
 function projectPoints(time, pulse) {
-  return points.map((point) => {
-    const activity = state.audio * 0.9 + (window.HELIX_ORB_MODE === "processing" ? 0.35 : 0);
+  const activity = state.audio * 0.9 + (window.HELIX_ORB_MODE === "processing" ? 0.35 : 0);
+  const rotationX = Math.sin(rotation * 0.42) * 0.24;
+  const rotationZ = Math.cos(rotation * 0.24) * 0.08;
+  const cosY = Math.cos(rotation);
+  const sinY = Math.sin(rotation);
+  const cosX = Math.cos(rotationX);
+  const sinX = Math.sin(rotationX);
+  const cosZ = Math.cos(rotationZ);
+  const sinZ = Math.sin(rotationZ);
+
+  for (let index = 0; index < points.length; index += 1) {
+    const point = points[index];
+    const projected = projectedPoints[index];
     const waveX = Math.sin(time * 0.72 + point.y * 0.018 + point.offset) * (5 + activity * 12);
     const waveY = Math.cos(time * 0.58 + point.z * 0.016 + point.offset) * (4 + activity * 10);
     const waveZ = Math.sin(time * 0.64 + point.x * 0.015) * (7 + activity * 14);
-
-    let rotated = rotateY({
-      ...point,
-      x: point.x + waveX,
-      y: point.y + waveY,
-      z: point.z + waveZ,
-    }, rotation);
-    rotated = rotateX(rotated, Math.sin(rotation * 0.42) * 0.24);
-    rotated = rotateZ(rotated, Math.cos(rotation * 0.24) * 0.08);
-
-    const perspective = 520 / (520 + rotated.z);
+    const sourceX = point.x + waveX;
+    const sourceY = point.y + waveY;
+    const sourceZ = point.z + waveZ;
+    const yRotatedX = sourceX * cosY - sourceZ * sinY;
+    const yRotatedZ = sourceX * sinY + sourceZ * cosY;
+    const xRotatedY = sourceY * cosX - yRotatedZ * sinX;
+    const xRotatedZ = sourceY * sinX + yRotatedZ * cosX;
+    const finalX = yRotatedX * cosZ - xRotatedY * sinZ;
+    const finalY = yRotatedX * sinZ + xRotatedY * cosZ;
+    const perspective = 520 / (520 + xRotatedZ);
     const nodeBreath = 1 + Math.sin(time * 1.16 + point.offset) * (0.045 + activity * 0.04);
 
-    return {
-      x: center.x + rotated.x * perspective * pulse * nodeBreath,
-      y: center.y + rotated.y * perspective * pulse * nodeBreath,
-      z: rotated.z,
-      size: point.size * perspective,
-      alpha: Math.max(0.22, perspective),
-      glow: point.glow,
-      type: point.type,
-    };
-  });
+    projected.x = center.x + finalX * perspective * pulse * nodeBreath;
+    projected.y = center.y + finalY * perspective * pulse * nodeBreath;
+    projected.z = xRotatedZ;
+    projected.size = point.size * perspective;
+    projected.alpha = Math.max(0.22, perspective);
+    projected.glow = point.glow;
+    projected.type = point.type;
+  }
+
+  return projectedPoints;
 }
 
 function drawConnections(projected) {
   const colors = getModeColor();
+  const maximumDistance = 78;
+  const maximumDistanceSquared = maximumDistance * maximumDistance;
+  const spatialGrid = new Map();
 
   for (let i = 0; i < projected.length; i += 1) {
-    for (let j = i + 1; j < projected.length; j += 1) {
-      const dx = projected[i].x - projected[j].x;
-      const dy = projected[i].y - projected[j].y;
-      const dist = Math.sqrt(dx * dx + dy * dy);
+    const point = projected[i];
+    const cellX = Math.floor(point.x / maximumDistance);
+    const cellY = Math.floor(point.y / maximumDistance);
 
-      if (dist < 78) {
-        const zBoost = (projected[i].alpha + projected[j].alpha) / 2;
-        const alpha = state.lineAlpha * (1 - dist / 78) * zBoost;
+    for (let offsetX = -1; offsetX <= 1; offsetX += 1) {
+      for (let offsetY = -1; offsetY <= 1; offsetY += 1) {
+        const neighborKey = `${cellX + offsetX}:${cellY + offsetY}`;
+        const neighbors = spatialGrid.get(neighborKey);
 
-        ctx.beginPath();
-        ctx.moveTo(projected[i].x, projected[i].y);
-        ctx.lineTo(projected[j].x, projected[j].y);
-        ctx.strokeStyle = `rgba(${colors.secondary}, ${alpha})`;
-        ctx.lineWidth = 0.55 + state.audio * 0.85;
-        ctx.stroke();
+        if (!neighbors) continue;
+
+        for (const neighborIndex of neighbors) {
+          const neighbor = projected[neighborIndex];
+          const dx = point.x - neighbor.x;
+          const dy = point.y - neighbor.y;
+          const distanceSquared = dx * dx + dy * dy;
+
+          if (distanceSquared >= maximumDistanceSquared) continue;
+
+          const distance = Math.sqrt(distanceSquared);
+          const zBoost = (point.alpha + neighbor.alpha) / 2;
+          const alpha = state.lineAlpha * (1 - distance / maximumDistance) * zBoost;
+
+          ctx.beginPath();
+          ctx.moveTo(point.x, point.y);
+          ctx.lineTo(neighbor.x, neighbor.y);
+          ctx.strokeStyle = `rgba(${colors.secondary}, ${alpha})`;
+          ctx.lineWidth = 0.55 + state.audio * 0.85;
+          ctx.stroke();
+        }
       }
     }
+
+    const cellKey = `${cellX}:${cellY}`;
+    const cell = spatialGrid.get(cellKey);
+    if (cell) cell.push(i);
+    else spatialGrid.set(cellKey, [i]);
   }
 }
 
 function drawNodes(projected, time) {
   const colors = getModeColor();
+  const nodeGlow = getGlowSprite(colors.secondary);
+  const hubGlow = getGlowSprite(colors.primary);
 
+  ctx.save();
+  ctx.globalCompositeOperation = "screen";
   projected.forEach((point) => {
     const flicker = 0.76 + Math.sin(time * 2.3 + point.glow * 10) * 0.34;
     const isHub = point.type === "hub";
-
     const pointSize = isHub
       ? Math.max(2.4, point.size * (3.4 + state.audio * 2.4))
       : Math.max(1.2, point.size * (1.9 + state.audio * 1.6));
+    const glowSize = isHub
+      ? 34 + state.pointGlow * 18 + state.audio * 22
+      : 14 + state.pointGlow * 11 * flicker + state.audio * 12;
 
+    point.renderSize = pointSize;
+    ctx.globalAlpha = isHub
+      ? Math.min(1, point.alpha * 0.9)
+      : Math.min(0.78, point.alpha * 0.58);
+    ctx.drawImage(
+      isHub ? hubGlow : nodeGlow,
+      point.x - glowSize / 2,
+      point.y - glowSize / 2,
+      glowSize,
+      glowSize
+    );
+  });
+  ctx.restore();
+
+  projected.forEach((point) => {
     ctx.beginPath();
-    ctx.arc(point.x, point.y, pointSize, 0, Math.PI * 2);
+    ctx.arc(point.x, point.y, point.renderSize, 0, Math.PI * 2);
 
-    ctx.fillStyle = isHub
+    ctx.fillStyle = point.type === "hub"
       ? `rgba(${colors.core}, ${point.alpha})`
       : `rgba(205, 250, 255, ${point.alpha * 0.9})`;
-
-    ctx.shadowBlur = isHub
-      ? 18 + state.pointGlow * 18 + state.audio * 26
-      : 7 + state.pointGlow * 13 * flicker + state.audio * 18;
-
-    ctx.shadowColor = isHub
-      ? `rgba(${colors.primary}, 0.95)`
-      : `rgba(${colors.secondary}, 0.8)`;
-
     ctx.fill();
   });
-
-  ctx.shadowBlur = 0;
 }
 
 function drawCore(time) {
   const colors = getModeColor();
+  const coreGlow = getGlowSprite(colors.primary);
 
   const corePulse =
     1 +
@@ -570,6 +674,19 @@ function drawCore(time) {
   coreGradient.addColorStop(0.25, `rgba(${colors.primary}, ${0.62})`);
   coreGradient.addColorStop(1, "rgba(0, 0, 0, 0)");
 
+  const glowSize = 118 + state.coreGlow * 34 + state.audio * 48;
+  ctx.save();
+  ctx.globalCompositeOperation = "screen";
+  ctx.globalAlpha = 0.9;
+  ctx.drawImage(
+    coreGlow,
+    center.x - glowSize / 2,
+    center.y - glowSize / 2,
+    glowSize,
+    glowSize
+  );
+  ctx.restore();
+
   ctx.beginPath();
   ctx.arc(center.x, center.y, 54 * corePulse, 0, Math.PI * 2);
   ctx.fillStyle = coreGradient;
@@ -578,11 +695,7 @@ function drawCore(time) {
   ctx.beginPath();
   ctx.arc(center.x, center.y, 11 * corePulse, 0, Math.PI * 2);
   ctx.fillStyle = `rgba(${colors.core}, ${0.88 + state.coreGlow * 0.1})`;
-  ctx.shadowBlur = 34 + state.coreGlow * 36 + state.audio * 52;
-  ctx.shadowColor = `rgba(${colors.primary}, 0.95)`;
   ctx.fill();
-
-  ctx.shadowBlur = 0;
 }
 
 function drawStatusGlyphs(time, pulse) {
@@ -609,12 +722,19 @@ function drawStatusGlyphs(time, pulse) {
   ctx.restore();
 }
 
-function draw() {
+function draw(frameTime = performance.now()) {
+  const deltaMilliseconds = Math.min(
+    Math.max(frameTime - lastFrameTime, 1),
+    50
+  );
+  const deltaScale = deltaMilliseconds / (1000 / 60);
+  lastFrameTime = frameTime;
+
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  updateState();
+  updateState(deltaScale);
 
-  const time = Date.now() * 0.003;
+  const time = frameTime * 0.003;
 
   const idleBreathing = Math.sin(time * 1.3) * 0.035;
   const speakWave =
@@ -626,11 +746,11 @@ function draw() {
 
   const pulse = state.radiusPulse + idleBreathing + speakWave + audioPulse;
 
-  rotation += state.speed;
+  rotation += state.speed * deltaScale;
 
   drawFlowFilaments(time, pulse);
   drawOrganicHalo(time, pulse);
-  drawOrbitParticles(time, pulse * 0.72);
+  drawOrbitParticles(time, pulse * 0.72, deltaScale);
 
   const projected = projectPoints(time, pulse);
 
@@ -641,4 +761,4 @@ function draw() {
   requestAnimationFrame(draw);
 }
 
-draw();
+requestAnimationFrame(draw);
