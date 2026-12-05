@@ -104,8 +104,9 @@ def send_to_helix(
         "user_name": user_name,
         "context_mode": "public_chat",
         "source": "twitch",
-        "provider": "openai",
-        "model": "gpt-5-mini",
+        # Follow the backend's USE_GPT setting and provider-specific model default.
+        "provider": "auto",
+        "model": "auto",
     }
 
     if TWITCH_CONVERSATION_ID is not None:
