@@ -4,6 +4,7 @@ import subprocess
 import tempfile
 import threading
 import asyncio
+import queue
 from pathlib import Path
 
 import pyttsx3
@@ -15,6 +16,8 @@ from backend.core.tts_edge import generate_tts_audio
 logger = logging.getLogger(__name__)
 recognizer = sr.Recognizer()
 _speech_lock = threading.Lock()
+_speech_queue = queue.Queue()
+_speech_worker = None
 
 _coqui_tts = None
 
@@ -272,7 +275,34 @@ def _speak_with_pyttsx3(text: str) -> None:
 # =========================
 #  FUNÇÃO PRINCIPAL DE FALA
 # =========================
+def _run_local_speech(text: str) -> None:
+    _load_dotenv()
+
+    def fallback(chunk):
+        if not _speak_with_coqui(chunk):
+            _speak_with_pyttsx3(chunk)
+
+    if _env_enabled("EDGE_TTS_ENABLED", True):
+        from backend.core.local_speech import speak_chunks
+        speak_chunks(text, fallback)
+    else:
+        fallback(text)
+
+
+def _drain_speech_queue():
+    while True:
+        text = _speech_queue.get()
+        try:
+            _run_local_speech(text)
+        except Exception as exc:
+            # Never replay the entire response after partially spoken chunks.
+            logger.error("Erro geral no TTS: %s", exc)
+        finally:
+            _speech_queue.task_done()
+
+
 def speak_text(text: str) -> None:
+    global _speech_worker
     clean_text = " ".join(str(text).split())
 
     if not clean_text:
@@ -280,28 +310,11 @@ def speak_text(text: str) -> None:
 
     logger.debug("Texto enviado ao TTS (%s caracteres)", len(clean_text))
 
-    def run():
-        try:
-            with _speech_lock:
-                if _speak_with_edge_tts(clean_text):
-                    return
-
-                logger.warning("Edge TTS indisponível; tentando Coqui TTS")
-                if _speak_with_coqui(clean_text):
-                    return
-
-                logger.warning("Coqui indisponível; usando voz local pyttsx3")
-                _speak_with_pyttsx3(clean_text)
-
-        except Exception as e:
-            logger.error("Erro geral no TTS: %s", e)
-
-            try:
-                _speak_with_pyttsx3(clean_text)
-            except Exception as fallback_error:
-                logger.error("Erro no fallback pyttsx3: %s", fallback_error)
-
-    threading.Thread(target=run, daemon=True).start()
+    with _speech_lock:
+        _speech_queue.put(clean_text)
+        if _speech_worker is None or not _speech_worker.is_alive():
+            _speech_worker = threading.Thread(target=_drain_speech_queue, daemon=True)
+            _speech_worker.start()
 
 
 # =========================
