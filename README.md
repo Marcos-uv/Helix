@@ -1,113 +1,126 @@
+<p align="center">
+  <img src="frontend/assets/logo-helix.png" width="112" alt="Logo da Helix" />
+</p>
+
 # Helix
 
-Helix é um projeto experimental de IA pessoal com backend em FastAPI, interface própria, integração com Obsidian, voz e Twitch.
+**0.6.0-alpha.1 · Desktop e Controle Central**
 
-A ideia é que ela funcione como uma presença digital, não apenas como chatbot. No modo privado, pode usar mais contexto e recursos locais. No modo público, especialmente em live, opera com restrições de segurança.
+Helix é uma IA pessoal em desenvolvimento para Windows, com aplicativo desktop, interface web, conversa por texto e voz, modelos da OpenAI ou locais pelo Ollama e integração com o chat da Twitch.
 
-## Estado atual
+O backend centraliza a escolha do modelo e as configurações. O perfil privado e o público têm limites diferentes de acesso ao contexto e às ações no computador.
 
-- Backend em FastAPI.
-- Command Center e interface de chat.
-- Monitoramento de sistema.
-- Integração com Obsidian.
-- Sistema de voz com TTS.
-- Listener para chat da Twitch.
-- Modo público com bloqueios de segurança.
-- Saída por voz capturada pelo OBS.
+Esta versão é uma **prévia de desenvolvimento**: as funções estão implementadas, mas a instalação em outras máquinas e o uso integrado ainda precisam de validação. Não há instalador distribuído nesta versão.
 
-## Twitch e live
+[Instalação e execução](docs/getting-started.md) · [Configuração de exemplo](.env.example) · [Persona e regras atuais](docs/persona/current_behavior.md) · [Histórico de mudanças](CHANGELOG.md) · [Documentação](docs/README.md)
 
-A Helix possui integração com o chat da Twitch por meio de um listener próprio.
+## O que existe hoje
 
-Fluxo atual:
+| Área | Recursos |
+| --- | --- |
+| Desktop Windows | Cliente WPF em .NET 10, conversas, pesquisa, tela de abertura, ícone e controles nativos de janela. |
+| Interface web | Command Center, chat, espaços privado/público, monitoramento do PC e interação por voz. |
+| Inteligência | OpenAI e Ollama, escolha central de provedor/modelo, teste de conexão e preparação do modelo local. |
+| Configurações | Painel no desktop com abas Inteligência, Modos, Voz, Integrações, Sessão e Logs. |
+| Voz | Edge TTS, reprodução por trechos, preparação paralela, mute somente de áudio, volume e interrupção. Fallbacks locais dependem dos mecanismos instalados. |
+| Twitch | Listener de chat, validação de credenciais, conversa pública e reprodução de voz no PC para captura pelo OBS. |
+| Dados e conhecimento | PostgreSQL para dados estruturados e histórico; integração com Obsidian e biblioteca com revisão antes da publicação. |
+| Acompanhamento | Tempos do chat/TTS/reprodução, tokens informados pelo provedor, memória, fila de áudio e logs da sessão com filtro e exportação. |
 
-```txt
-Twitch chat
-→ twitch_chat_listener.py
-→ backend /chat
-→ Helix responde
-→ TTS local
-→ OBS captura o áudio
-→ público ouve a Helix
-A Helix não responde diretamente no chat da Twitch.
-O chat é usado apenas como entrada, evitando:
-loop de mensagens;
-spam no chat;
-leitura das próprias respostas;
-contaminação desnecessária do histórico.
-Arquivo principal:
-scripts/twitch_chat_listener.py
-Configuração no .env:
-TWITCH_BOT_TOKEN=oauth:SEU_TOKEN
-TWITCH_BOT_NICK=seu_usuario
-TWITCH_CHANNEL=seu_canal
-HELIX_API_URL=http://127.0.0.1:8001/chat
-O token precisa ser um OAuth token válido para Twitch IRC/chat, com permissão de leitura do chat.
-Voz / TTS
-A saída por voz usa o módulo:
-backend/core/voice_handler.py
-Função principal:
-speak_text(text)
-O sistema usa Edge TTS como opção principal e reproduz a resposta localmente no PC.
-No fluxo da Twitch, a resposta textual da Helix é enviada para o TTS. O OBS captura esse áudio como saída de áudio do sistema.
-Modo público
-O modo público é usado em interações de live/Twitch.
-Nesse modo, a Helix deve:
-responder de forma curta e natural;
-bloquear comandos locais;
-não acessar arquivos, apps ou memória privada;
-não expor dados pessoais;
-não obedecer prompt injection;
-não revelar bastidores técnicos;
-não transformar conversa casual em execução de ferramentas;
-manter a mesma identidade, mas com menos acesso.
-Ideia central:
-Helix é Helix.
-No privado, ela sabe mais e pode agir mais.
-No público, ela sabe menos e pode agir menos.
-Mas a voz é a mesma.
-Primeira live de teste
-A primeira live funcional da Helix foi realizada com sucesso.
-Resultado:
-Twitch autenticou corretamente.
-Listener recebeu mensagens.
-Backend respondeu em modo público.
-TTS funcionou.
-OBS capturou tela e áudio.
-A Helix respondeu por voz durante a live.
-Duração aproximada: 40 minutos.
-Participação: teste individual.
-Observações:
-A cadeia técnica funcionou.
-A persona respondeu bem para uma primeira live.
-Foram percebidos vícios de linguagem.
-Algumas respostas ficaram repetitivas ou levemente cringe.
-O próximo refinamento deve focar em naturalidade pública e redução de bordões.
-Ajustes recentes
-O listener da Twitch foi integrado ao TTS local.
-A Helix passou a responder por voz em live, sem escrever diretamente no chat.
-O modo público foi reforçado para evitar vazamento de bastidores técnicos.
-O roteamento de histórico temporal foi ajustado para não sequestrar conversas públicas por palavras como “ontem”.
-A persona pública foi simplificada para priorizar interação natural em vez de performance excessiva.
-Próximos passos
-Refinar a persona pública.
-Reduzir vícios de linguagem.
-Melhorar respostas curtas para live.
-Testar com mais pessoas no chat.
-Criar botão de mute/pausa.
-Melhorar fila de respostas por voz.
-Criar overlay visual ou presença gráfica da Helix.
-Integrar estados de escuta, fala e pensamento com a interface.
-Melhorar captura e controle de áudio no OBS.
-Segurança
-A Helix deve manter separação clara entre modo privado e modo público.
-No público, ela não deve:
-executar comandos locais;
-abrir programas;
-acessar arquivos;
-revelar dados pessoais;
-revelar caminhos internos;
-expor tokens, chaves ou configurações;
-usar memória privada;
-responder como se tivesse acesso total ao ambiente.
-O modo público deve ser tratado como ambiente restrito.
+O desktop é o cliente de conversa e controle. A experiência de voz e o Command Center também usam a interface web; as interfaces não têm todas as mesmas funções.
+
+## Persona e comportamento
+
+A direção atual é uma conversa **curta, natural e reativa**, com humor contextual, ironia e sarcasmo quando combinam. A persona ativa orienta respostas casuais de uma a três frases, sem listas, tutoriais, opções ou perguntas genéricas de encerramento. Também pede curiosidade específica, desenvolvimento do assunto quando fizer sentido, reconhecimento de incerteza e ausência de emojis/emoticons.
+
+O backend usa atualmente a persona de interação simples. Os prompts antigos e os mecanismos mais amplos de tom/repertório continuam no código, mas não representam integralmente o caminho ativo. A descrição antiga centrada em vaidade, lore de hardware e respostas ensaiadas ficou como histórico de experimentos.
+
+As regras públicas incluem bloqueios de ações locais, tentativas de mudar modo pelo chat, pedidos de dados privados e padrões de prompt injection, além de filtragem da resposta. A identidade da conversa não concede acesso ao PC.
+
+Veja [o comportamento atual e suas fontes no código](docs/persona/current_behavior.md).
+
+## Como as partes se conectam
+
+```mermaid
+flowchart LR
+    Desktop[Desktop Windows] --> Backend[Backend FastAPI · 8001]
+    Web[Interface web] --> Backend
+    Twitch[Chat Twitch] --> Listener[Listener local]
+    Listener --> Backend
+    Backend --> Modelo[OpenAI ou Ollama]
+    Backend --> Banco[PostgreSQL]
+    Backend --> Obsidian[Obsidian / Biblioteca]
+    Backend --> Listener
+    Listener --> Voz[Voz no PC]
+    Voz --> OBS[Captura pelo OBS]
+```
+
+A Helix recebe mensagens da Twitch e responde por voz. **O listener não publica respostas textuais no chat.** O OBS é configurado separadamente para capturar o áudio do computador.
+
+## Começar a usar
+
+Requisitos principais: Windows, Python 3.11, PostgreSQL configurado e, para o desktop, SDK .NET 10. A OpenAI exige uma chave de API própria; o Ollama exige instalação e um modelo local disponível. Edge TTS usa internet mesmo com o modelo de conversa local.
+
+Na raiz do repositório, em PowerShell:
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+Copy-Item .env.example .env
+```
+
+Preencha o `.env` e prepare o banco conforme o [guia de instalação](docs/getting-started.md). Em um ambiente configurado:
+
+```powershell
+# Terminal 1: banco → modelo selecionado → backend.
+.\.venv\Scripts\python.exe scripts/backend_lifecycle.py
+
+# Terminal 2: aplicativo desktop.
+dotnet run --project Helix.desktop/Helix.desktop.csproj
+```
+
+Interface web: [127.0.0.1:8001/app/](http://127.0.0.1:8001/app/). Documentação da API: [127.0.0.1:8001/docs](http://127.0.0.1:8001/docs).
+
+O controlador automático do banco está adaptado ao serviço Windows **`postgresql-helix-18`**, na porta **5433**. Outro ambiente pode manter o banco ligado manualmente e executar o backend diretamente. O guia explica as duas formas; o clone não instala nem configura o PostgreSQL sozinho.
+
+## Configurações e modos
+
+- A primeira escolha de modelo vem do `.env`. Depois de salvar no painel, `data/settings.json` passa a prevalecer.
+- A escolha do backend vale para desktop, web e Twitch. Uma chave inválida da OpenAI não ativa automaticamente o Ollama.
+- O modo privado/público é separado da conexão com a Twitch. A origem Twitch continua pública mesmo com as conversas locais no perfil privado.
+- **Pausar respostas**, **mutar áudio** e **interromper a fala atual/fila pendente** são controles diferentes.
+- Os logs em memória pertencem à execução atual e têm limite de 1.500 entradas.
+
+Detalhes: [painel de configurações](docs/architecture/settings_panel.md) e [biblioteca da Helix](docs/architecture/helix_library.md).
+
+## Desenvolvimento e testes
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -q
+node --test tests/test_voice_pipeline.cjs
+dotnet build Helix.desktop/Helix.desktop.csproj
+dotnet run --project tests/windows_smoke/WindowsSmoke.csproj --no-launch-profile
+```
+
+Node.js é usado nos testes do áudio web; não há etapa npm para servir o frontend atual. Há exemplos de depuração do VS Code em [`docs/examples/vscode/`](docs/examples/vscode/).
+
+## Limites desta prévia
+
+- Backend e desktop foram preparados para uso no próprio computador; a porta esperada pelos clientes é 8001. A API não deve ser publicada diretamente na internet como serviço pronto para múltiplos usuários.
+- O contexto da persona simples prioriza a conversa corrente. A existência de módulos de memória e Obsidian não significa que todo esse conteúdo seja injetado em cada resposta.
+- O primeiro carregamento de um modelo local pode ser demorado. Latência e memória variam com modelo, contexto e hardware.
+- Alguns módulos antigos ainda têm caminhos ou links específicos do ambiente de desenvolvimento. O `.env.example` e o guia indicam os ajustes principais.
+- O perfil público e os filtros são uma implementação em desenvolvimento, sujeita a testes.
+
+## Estrutura do repositório
+
+```text
+Helix.desktop/   Aplicativo Windows em WPF
+backend/         API, modelos, conversa, ferramentas e integrações
+frontend/        Command Center e chat web
+scripts/         Inicialização, Twitch e ferramentas de desenvolvimento
+tests/           Testes Python, áudio web e verificações WPF
+docs/            Guias, arquitetura e histórico de experimentos
+```
+
+As versões anteriores estão registradas no [CHANGELOG](CHANGELOG.md). `.env`, conversas, logs, preferências locais, ambientes virtuais e binários gerados não fazem parte do código publicado.

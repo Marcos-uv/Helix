@@ -1,0 +1,12 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Compilar Helix Desktop",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["build", "${workspaceFolder}/Helix.desktop/Helix.desktop.csproj", "--configuration", "Debug"],
+      "problemMatcher": "$msCompile"
+    }
+  ]
+}

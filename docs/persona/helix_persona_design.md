@@ -1,3 +1,5 @@
+> Registro histórico de uma fase anterior. Para o comportamento em uso, consulte [Persona e regras atuais](current_behavior.md).
+
 # Helix Persona Design
 
 ## Ideia central
