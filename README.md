@@ -29,6 +29,45 @@ Esta versão é uma **prévia de desenvolvimento**: as funções estão implemen
 
 O desktop é o cliente de conversa e controle. A experiência de voz e o Command Center também usam a interface web; as interfaces não têm todas as mesmas funções.
 
+## Modelos de IA
+
+A Helix usa um modelo de conversa selecionado no backend. A configuração atual do projeto tem estas referências:
+
+| Execução | Provedor | Modelo padrão configurado | Onde processa a conversa |
+| --- | --- | --- | --- |
+| Local | Ollama | `qwen3.5:9b` | No computador que executa o Ollama. |
+| API | OpenAI | `gpt-5-mini` | Na API da OpenAI, usando sua chave e a cobrança da sua conta. |
+
+Os nomes acima são padrões configuráveis, não uma indicação em tempo real do modelo ativo na sua instalação. A aba **Inteligência** do desktop permite escolher o provedor e o modelo; desktop, web e Twitch seguem essa escolha central. O modelo não é treinado pelo projeto Helix: a aplicação fornece a persona, o contexto e as ferramentas ao modelo escolhido.
+
+### Modelo local pelo Ollama
+
+O modelo local de referência é **`qwen3.5:9b`**, executado pelo servidor Ollama em `127.0.0.1:11434`. Os pesos são baixados separadamente; não estão incluídos neste repositório.
+
+```powershell
+ollama pull qwen3.5:9b
+```
+
+Para a escolha inicial no `.env`:
+
+```dotenv
+USE_GPT=false
+OLLAMA_MODEL=qwen3.5:9b
+OLLAMA_KEEP_ALIVE=1h
+```
+
+Se já houver uma escolha salva pelo painel, ela prevalece sobre o `.env`. Nesse caso, selecione **Ollama** no painel e salve. Trocar o modelo no painel não baixa seus pesos automaticamente; instale antes o modelo desejado.
+
+O controlador de inicialização prepara o Ollama somente quando ele é o provedor selecionado. Ele verifica o servidor, inicia-o se necessário e carrega o modelo antes de liberar o backend. A primeira carga pode levar mais tempo; `keep_alive` solicita que o modelo permaneça carregado para reduzir novas cargas. Na execução direta do Uvicorn, essa preparação fica por sua conta.
+
+RAM, VRAM e velocidade dependem do modelo instalado, da quantização, do contexto e do hardware. Não há um requisito mínimo de memória validado para todas as máquinas nesta prévia. A aba **Sessão** mostra os modelos carregados e as informações de memória reportadas pelo Ollama.
+
+### Modelo de conversa e voz são escolhas diferentes
+
+Usar Ollama mantém a inferência da conversa no servidor local configurado, mas não torna toda a Helix offline. A voz principal usa **Edge TTS**, que precisa de internet; Twitch e outras integrações também podem acessar serviços externos. A voz não é gerada pelo `qwen3.5:9b` nem pelo `gpt-5-mini` neste fluxo.
+
+O guia de [OpenAI ou Ollama](docs/getting-started.md#openai-ou-ollama) detalha a configuração dos dois provedores. Ao mudar os modelos padrão do projeto, atualize esta seção e o `.env.example` junto das configurações do backend.
+
 ## Persona e comportamento
 
 A direção atual é uma conversa **curta, natural e reativa**, com humor contextual, ironia e sarcasmo quando combinam. A persona ativa orienta respostas casuais de uma a três frases, sem listas, tutoriais, opções ou perguntas genéricas de encerramento. Também pede curiosidade específica, desenvolvimento do assunto quando fizer sentido, reconhecimento de incerteza e ausência de emojis/emoticons.
