@@ -18,6 +18,30 @@ public class MainViewModel : INotifyPropertyChanged
     private bool _isSending;
     private string _statusText = "Pronta";
     private string _conversationSearch = string.Empty;
+    private string _modelLabel = "Modelo definido pelo backend";
+    private bool _refreshingSettings;
+
+    public string ModelLabel => _modelLabel;
+
+    public void UpdateSettings(HelixSettings settings)
+    {
+        _modelLabel = $"{(settings.Provider == "openai" ? "OpenAI" : "Ollama")} · {settings.ActiveModel}";
+        OnPropertyChanged(nameof(ModelLabel));
+    }
+
+    public async Task RefreshSettingsAsync()
+    {
+        if (_refreshingSettings) return;
+        _refreshingSettings = true;
+        try
+        {
+            using var client = new HelixSettingsClient();
+            var settings = await client.GetAsync();
+            if (settings != null) UpdateSettings(settings);
+        }
+        catch { }
+        finally { _refreshingSettings = false; }
+    }
 
     public MainViewModel()
     {

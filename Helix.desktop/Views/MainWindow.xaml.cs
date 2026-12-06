@@ -1,21 +1,19 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Interop;
 using System.Windows.Threading;
 using Helix.Desktop.Models;
 using Helix.Desktop.ViewModels;
+using Helix.Desktop.Services;
 
 namespace Helix.Desktop.Views;
 
 public partial class MainWindow : Window
 {
     private const double CompactLayoutWidth = 1050;
-    private const int WmNcHitTest = 0x0084;
-    private const int HtMaxButton = 9;
 
     private readonly MainViewModel _viewModel;
-    private HwndSource? _windowSource;
+    private SettingsPanel? _settingsPanel;
     private bool _wideSidebarVisible = true;
     private bool _compactShowingSidebar;
     private bool _isCompactLayout;
@@ -23,20 +21,49 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        NativeWindowAppearance.Attach(this);
 
         _viewModel = new MainViewModel();
         DataContext = _viewModel;
         Loaded += (_, _) => MessageInput.Focus();
-        StateChanged += (_, _) => UpdateMaximizeGlyph();
-        SourceInitialized += (_, _) => AttachWindowHook();
-        Closed += (_, _) => DetachWindowHook();
+        Closed += (_, _) => _settingsPanel?.Dispose();
         _viewModel.Messages.CollectionChanged += (_, _) => ScrollToLatestMessage();
-        UpdateMaximizeGlyph();
+        Activated += async (_, _) => await _viewModel.RefreshSettingsAsync();
     }
 
     public async Task InitializeAsync()
     {
         await _viewModel.InitializeAsync();
+    }
+
+    private void Settings_Click(object sender, RoutedEventArgs e)
+    {
+        if (_settingsPanel == null)
+        {
+            _settingsPanel = new SettingsPanel();
+            _settingsPanel.SettingsApplied += settings => _viewModel.UpdateSettings(settings);
+            _settingsPanel.CloseRequested += () => CloseSettings();
+            SettingsHost.Content = _settingsPanel;
+        }
+        ConversationHeader.Visibility = Visibility.Collapsed;
+        ConversationBody.Visibility = Visibility.Collapsed;
+        SettingsHost.Visibility = Visibility.Visible;
+        ShowMainPanelInCompactMode();
+        _settingsPanel.Focus();
+    }
+
+    private bool CloseSettings()
+    {
+        if (_settingsPanel == null) return true;
+        if (!_settingsPanel.CanClose) return false;
+        SettingsHost.Visibility = Visibility.Collapsed;
+        _settingsPanel.Dispose();
+        SettingsHost.Content = null;
+        _settingsPanel = null;
+        ConversationHeader.Visibility = Visibility.Visible;
+        ConversationBody.Visibility = Visibility.Visible;
+        MessageInput.Focus();
+        return true;
     }
 
     private async void SendButton_Click(object sender, RoutedEventArgs e)
@@ -47,6 +74,7 @@ public partial class MainWindow : Window
 
     private void NewConversation_Click(object sender, RoutedEventArgs e)
     {
+        if (!CloseSettings()) return;
         _viewModel.StartNewConversation();
         ShowMainPanelInCompactMode();
         MessageInput.Focus();
@@ -97,7 +125,10 @@ public partial class MainWindow : Window
         SelectionChangedEventArgs e)
     {
         if (e.AddedItems.Count > 0)
+        {
+            CloseSettings();
             ShowMainPanelInCompactMode();
+        }
     }
 
     private async void MessageInput_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -116,9 +147,16 @@ public partial class MainWindow : Window
 
     private async void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Escape && _settingsPanel != null)
+        {
+            e.Handled = true;
+            CloseSettings();
+            return;
+        }
         if (e.Key == Key.N && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
         {
             e.Handled = true;
+            if (!CloseSettings()) return;
             _viewModel.StartNewConversation();
             MessageInput.Focus();
             return;
@@ -208,22 +246,6 @@ public partial class MainWindow : Window
         }
     }
 
-    private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-    {
-        if (e.ClickCount == 2)
-        {
-            ToggleWindowState();
-            return;
-        }
-
-        if (WindowState == WindowState.Maximized)
-        {
-            RestoreWindowForDrag(e);
-        }
-
-        DragMove();
-    }
-
     private void SidebarToggleButton_Click(object sender, RoutedEventArgs e)
     {
         if (_isCompactLayout)
@@ -247,36 +269,6 @@ public partial class MainWindow : Window
         }
 
         ApplyResponsiveLayout();
-    }
-
-    private void MinimizeButton_Click(object sender, RoutedEventArgs e)
-    {
-        WindowState = WindowState.Minimized;
-    }
-
-    private void MaximizeButton_Click(object sender, RoutedEventArgs e)
-    {
-        ToggleWindowState();
-    }
-
-    private void CloseButton_Click(object sender, RoutedEventArgs e)
-    {
-        Close();
-    }
-
-    private void ToggleWindowState()
-    {
-        WindowState = WindowState == WindowState.Maximized
-            ? WindowState.Normal
-            : WindowState.Maximized;
-    }
-
-    private void UpdateMaximizeGlyph()
-    {
-        if (MaximizeGlyph == null)
-            return;
-
-        MaximizeGlyph.Text = WindowState == WindowState.Maximized ? "❐" : "□";
     }
 
     private void ApplyResponsiveLayout()
@@ -321,77 +313,6 @@ public partial class MainWindow : Window
 
         _compactShowingSidebar = false;
         ApplyResponsiveLayout();
-    }
-
-    private void RestoreWindowForDrag(MouseButtonEventArgs e)
-    {
-        var pointerInWindow = e.GetPosition(this);
-        var horizontalRatio = ActualWidth > 0
-            ? Math.Clamp(pointerInWindow.X / ActualWidth, 0.0, 1.0)
-            : 0.5;
-        var screenPoint = PointToScreen(pointerInWindow);
-        var presentationSource = PresentationSource.FromVisual(this);
-
-        if (presentationSource?.CompositionTarget != null)
-        {
-            screenPoint = presentationSource.CompositionTarget
-                .TransformFromDevice
-                .Transform(screenPoint);
-        }
-
-        var restoredWidth = RestoreBounds.Width;
-
-        if (double.IsNaN(restoredWidth) || restoredWidth <= 0)
-            restoredWidth = Math.Max(MinWidth, Width);
-
-        WindowState = WindowState.Normal;
-        Left = screenPoint.X - (restoredWidth * horizontalRatio);
-        Top = screenPoint.Y - 18;
-    }
-
-    private void AttachWindowHook()
-    {
-        _windowSource = HwndSource.FromHwnd(
-            new WindowInteropHelper(this).Handle
-        );
-        _windowSource?.AddHook(WindowMessageHook);
-    }
-
-    private void DetachWindowHook()
-    {
-        _windowSource?.RemoveHook(WindowMessageHook);
-        _windowSource = null;
-    }
-
-    private IntPtr WindowMessageHook(
-        IntPtr hwnd,
-        int message,
-        IntPtr wParam,
-        IntPtr lParam,
-        ref bool handled)
-    {
-        if (message != WmNcHitTest || MaximizeButton == null ||
-            !MaximizeButton.IsVisible)
-        {
-            return IntPtr.Zero;
-        }
-
-        var packedPosition = lParam.ToInt64();
-        var screenPoint = new Point(
-            unchecked((short)(packedPosition & 0xFFFF)),
-            unchecked((short)((packedPosition >> 16) & 0xFFFF))
-        );
-        var pointInButton = MaximizeButton.PointFromScreen(screenPoint);
-
-        if (pointInButton.X < 0 || pointInButton.Y < 0 ||
-            pointInButton.X > MaximizeButton.ActualWidth ||
-            pointInButton.Y > MaximizeButton.ActualHeight)
-        {
-            return IntPtr.Zero;
-        }
-
-        handled = true;
-        return new IntPtr(HtMaxButton);
     }
 
     private void ScrollToLatestMessage()

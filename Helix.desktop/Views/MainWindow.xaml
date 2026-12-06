@@ -1,28 +1,21 @@
 <Window x:Class="Helix.Desktop.Views.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Icon="pack://application:,,,/Helix.desktop;component/Assets/helix.ico"
         Title="Helix"
         Width="1220"
         Height="780"
         MinWidth="420"
         MinHeight="500"
         WindowStartupLocation="CenterScreen"
-        WindowStyle="None"
-        WindowState="Maximized"
+        WindowStyle="SingleBorderWindow"
+        WindowState="Normal"
         ResizeMode="CanResize"
         Background="#0B0C0D"
         FontFamily="{StaticResource HelixTextFont}"
         TextOptions.TextFormattingMode="Display"
         PreviewKeyDown="Window_PreviewKeyDown"
         SizeChanged="Window_SizeChanged">
-
-    <shell:WindowChrome.WindowChrome>
-        <shell:WindowChrome CaptionHeight="0"
-                            ResizeBorderThickness="6"
-                            GlassFrameThickness="0"
-                            CornerRadius="0"/>
-    </shell:WindowChrome.WindowChrome>
 
     <Window.Resources>
         <SolidColorBrush x:Key="AppBackground" Color="#0B0C0D"/>
@@ -35,32 +28,7 @@
         <SolidColorBrush x:Key="SecondaryText" Color="#929297"/>
         <SolidColorBrush x:Key="MutedText" Color="#5E5F65"/>
 
-        <Style x:Key="TitleButtonStyle" TargetType="Button">
-            <Setter Property="Width" Value="46"/>
-            <Setter Property="Height" Value="34"/>
-            <Setter Property="Foreground" Value="#C8C8CB"/>
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Root" Background="{TemplateBinding Background}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Root" Property="Background" Value="#2A2B2E"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Root" Property="Background" Value="#343539"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
+
 
         <Style x:Key="RoundActionButtonStyle" TargetType="Button">
             <Setter Property="Width" Value="38"/>
@@ -311,8 +279,7 @@
         <Border Grid.Row="0"
                 Background="#202021"
                 BorderBrush="#303033"
-                BorderThickness="0,0,0,1"
-                MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                BorderThickness="0,0,0,1">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -349,26 +316,7 @@
                                VerticalAlignment="Center"/>
                 </StackPanel>
 
-                <StackPanel Grid.Column="1" Orientation="Horizontal">
-                    <Button Style="{StaticResource TitleButtonStyle}"
-                            Content="—"
-                            Click="MinimizeButton_Click"
-                            ToolTip="Minimizar"/>
-                    <Button x:Name="MaximizeButton"
-                            Style="{StaticResource TitleButtonStyle}"
-                            Click="MaximizeButton_Click"
-                            ToolTip="Maximizar ou restaurar">
-                        <TextBlock x:Name="MaximizeGlyph"
-                                   Text="□"
-                                   FontFamily="Segoe UI Symbol"
-                                   FontSize="15"/>
-                    </Button>
-                    <Button Style="{StaticResource TitleButtonStyle}"
-                            Content="×"
-                            FontSize="18"
-                            Click="CloseButton_Click"
-                            ToolTip="Fechar"/>
-                </StackPanel>
+
             </Grid>
         </Border>
 
@@ -515,7 +463,9 @@
                                        Foreground="#A4A5AA"
                                        HorizontalAlignment="Center"
                                        VerticalAlignment="Center"
-                                       ToolTip="Configurações"/>
+                                       ToolTip="Configurações"
+                                       Cursor="Hand"
+                                       MouseLeftButtonUp="Settings_Click"/>
                         </Grid>
                     </Border>
 
@@ -618,7 +568,7 @@
                         <Button Style="{StaticResource FooterIconButtonStyle}" ToolTip="Helix">
                             <TextBlock Text="H" FontFamily="{StaticResource HelixDisplayFont}" FontSize="15"/>
                         </Button>
-                        <Button Style="{StaticResource FooterIconButtonStyle}" ToolTip="Configurações">
+                        <Button Style="{StaticResource FooterIconButtonStyle}" ToolTip="Configurações" Click="Settings_Click">
                             <TextBlock Text="⚙" FontFamily="Segoe UI Symbol" FontSize="16"/>
                         </Button>
                     </StackPanel>
@@ -638,12 +588,12 @@
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
 
-                    <Grid Grid.Row="0" Margin="22,0">
+                    <Grid x:Name="ConversationHeader" Grid.Row="0" Margin="22,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="OpenAI · gpt-5-mini"
+                        <TextBlock Text="{Binding ModelLabel}"
                                    Foreground="#66676C"
                                    FontSize="11"
                                    TextTrimming="CharacterEllipsis"
@@ -656,7 +606,7 @@
                         </Grid>
                     </Grid>
 
-                    <Grid Grid.Row="1" ClipToBounds="True">
+                    <Grid x:Name="ConversationBody" Grid.Row="1" ClipToBounds="True">
                         <ListBox x:Name="MessagesList"
                                  ItemsSource="{Binding Messages}"
                                  ItemContainerStyle="{StaticResource MessageItemStyle}"
@@ -905,6 +855,13 @@
                             </StackPanel>
                         </Grid>
                     </Grid>
+                    <ContentControl x:Name="SettingsHost"
+                                    Grid.Row="0" Grid.RowSpan="2"
+                                    Panel.ZIndex="10"
+                                    Margin="8"
+                                    Visibility="Collapsed"
+                                    HorizontalContentAlignment="Stretch"
+                                    VerticalContentAlignment="Stretch"/>
                 </Grid>
             </Border>
         </Grid>

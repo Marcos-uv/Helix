@@ -1,4 +1,5 @@
 using System.Windows;
+using Helix.Desktop.Services;
 
 namespace Helix.Desktop.Views;
 
@@ -7,6 +8,7 @@ public partial class SplashWindow : Window
     public SplashWindow()
     {
         InitializeComponent();
+        NativeWindowAppearance.Attach(this);
     }
 
     public void UpdateProgress(double value)
