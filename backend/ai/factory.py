@@ -35,6 +35,13 @@ def _env_flag(name: str) -> bool | None:
     }
 
 
+def get_default_provider_name() -> str:
+    """Resolve the shared backend choice without creating an API client."""
+    _load_dotenv()
+    from backend.core.settings import get_settings
+    return get_settings().provider
+
+
 def get_provider(provider_name: str | None = None):
     """
     Escolhe o provider de IA do Helix.
@@ -61,21 +68,7 @@ def get_provider(provider_name: str | None = None):
         from backend.ai.ollama_provider import OllamaProvider
         return OllamaProvider()
 
-    # Modo automático: mantém o comportamento antigo.
-    configured = os.getenv("USE_GPT", os.getenv("USER_GPT"))
-
-    if configured is None:
-        use_gpt = bool(os.getenv("OPENAI_API_KEY"))
-    else:
-        use_gpt = configured.strip().lower() in {
-            "1",
-            "true",
-            "yes",
-            "sim",
-            "on",
-        }
-
-    if use_gpt:
+    if get_default_provider_name() == "openai":
         from backend.ai.gpt_provider import GPTProvider
         return GPTProvider()
 

@@ -145,6 +145,9 @@ def publish_entry_markdown(
 
     Retorna o caminho relativo ao Helix Brain.
     """
+    from backend.core.settings import get_settings
+    if not get_settings().obsidian_enabled:
+        raise ObsidianPublishError("A integração com o Obsidian está pausada.")
     ensure_obsidian_structure()
 
     destination = resolve_entry_destination(entry)

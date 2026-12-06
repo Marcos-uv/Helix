@@ -251,6 +251,43 @@ test('TTS failure without browser voice does not hang queue', async () => {
   assert.equal(session.metrics.first_audio_ms, null);
 });
 
+test('backend mute cancels speech without discarding the streamed text', async () => {
+  const s = setup();
+  const session = vm.runInContext('createSpeechSession(performance.now())', s.context);
+  session.configure({voice_muted: true, stop_epoch: '1', voice_volume: .5});
+  session.push('Texto continua disponível para o chat.');
+  assert.equal(await session.finish(), false);
+  assert.equal(s.requested.length, 0);
+  assert.equal(s.played.length, 0);
+});
+
+test('stop epoch cancels current playback and drops queued chunks', async () => {
+  const s = setup();
+  const session = vm.runInContext('createSpeechSession(performance.now())', s.context);
+  session.configure({voice_muted: false, stop_epoch: '10', voice_volume: .25});
+  session.push('Primeira. Segunda. ');
+  await tick();
+  assert.equal(s.audios[0].volume, .25);
+  session.configure({voice_muted: false, stop_epoch: '11', voice_volume: .25});
+  assert.equal(await session.finish(), false);
+  assert.deepEqual(s.played, ['Primeira.']);
+  assert.equal(s.revoked(), 1);
+});
+
+test('muted TTS response never triggers the browser voice fallback', async () => {
+  const s = setup();
+  let fallback = 0;
+  const original = s.context.fetch;
+  s.context.fetch = async (url, options) => url.endsWith('/tts')
+    ? {status: 409, ok: false} : original(url, options);
+  s.context.window.speechSynthesis = s.context.speechSynthesis = {cancel() {}, speak() { fallback++; }};
+  const session = vm.runInContext('createSpeechSession(performance.now())', s.context);
+  session.push('Não deve falar.');
+  assert.equal(await session.finish(), false);
+  assert.equal(fallback, 0);
+  assert.equal(s.played.length, 0);
+});
+
 test('reads fragmented UTF-8 stream and requires final validated result', async () => {
   const source = fs.readFileSync('frontend/script.js', 'utf8');
   const begin = source.indexOf('async function readVoiceChat');

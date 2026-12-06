@@ -40,8 +40,10 @@ from backend.api.routes.system_detail_routes import router as system_detail_rout
 from backend.api.routes.system_diagnostic_routes import router as system_diagnostic_router
 from backend.api.admin_routes import router as admin_router
 from backend.api.library_routes import router as library_router
+from backend.api.settings_routes import router as settings_router
 
-app = FastAPI()
+PROJECT_VERSION = (Path(__file__).resolve().parent.parent / "VERSION").read_text(encoding="utf-8").strip()
+app = FastAPI(title="Helix", version=PROJECT_VERSION)
 
 
 @app.exception_handler(Exception)
@@ -108,6 +110,12 @@ def startup():
         logger.warning("Erro ao registrar evento de startup no Obsidian: %s", exc)
 
 
+@app.on_event("shutdown")
+def shutdown_integrations():
+    from backend.core.integrations import shutdown_managed_twitch
+    shutdown_managed_twitch()
+
+
 @app.get("/")
 def home():
     return {
@@ -137,6 +145,7 @@ app.include_router(system_detail_router)
 app.include_router(system_diagnostic_router)
 app.include_router(admin_router)
 app.include_router(library_router)
+app.include_router(settings_router)
 
 @app.post("/chat")
 async def chat(request: ChatRequest, db: Session = Depends(get_db)):
@@ -146,6 +155,8 @@ async def chat(request: ChatRequest, db: Session = Depends(get_db)):
 @app.post("/chat/stream")
 async def chat_stream(request: ChatRequest, db: Session = Depends(get_db)):
     async def event_stream():
+        from backend.core.voice_control import voice_state
+        yield json.dumps({"type": "settings", "data": voice_state()}) + "\n"
         queue = asyncio.Queue()
         streamed_any_token = False
 

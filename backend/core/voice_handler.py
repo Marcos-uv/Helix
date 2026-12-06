@@ -1,9 +1,9 @@
 import os
 import logging
-import subprocess
 import tempfile
 import threading
 import asyncio
+import time
 import queue
 from pathlib import Path
 
@@ -11,6 +11,8 @@ import pyttsx3
 import speech_recognition as sr
 
 from backend.core.tts_edge import generate_tts_audio
+from backend.core.voice_control import stop_epoch, interrupted, report_local
+from backend.core.settings import get_settings
 
 
 logger = logging.getLogger(__name__)
@@ -18,6 +20,7 @@ recognizer = sr.Recognizer()
 _speech_lock = threading.Lock()
 _speech_queue = queue.Queue()
 _speech_worker = None
+_speech_context = threading.local()
 
 _coqui_tts = None
 
@@ -59,90 +62,13 @@ def _env_enabled(name: str, default: bool = True) -> bool:
 #  PLAYER DE ÁUDIO
 # =========================
 def _play_audio_file(audio_path: str) -> bool:
-    script = r"""
-param(
-    [string]$AudioPath
-)
-
-Add-Type -AssemblyName PresentationCore
-
-if (-not $AudioPath) {
-    Write-Error "Caminho do áudio veio vazio."
-    exit 1
-}
-
-if (-not (Test-Path $AudioPath)) {
-    Write-Error "Arquivo de áudio não encontrado: $AudioPath"
-    exit 1
-}
-
-$player = New-Object System.Windows.Media.MediaPlayer
-$uri = New-Object System.Uri($AudioPath)
-$player.Open($uri)
-
-$timeout = 0
-
-while (-not $player.NaturalDuration.HasTimeSpan -and $timeout -lt 100) {
-    Start-Sleep -Milliseconds 50
-    $timeout++
-}
-
-if (-not $player.NaturalDuration.HasTimeSpan) {
-    $player.Close()
-    Write-Error "Não foi possível carregar a duração do áudio."
-    exit 1
-}
-
-$player.Volume = 1.0
-$player.Play()
-
-$duration = $player.NaturalDuration.TimeSpan.TotalMilliseconds
-Start-Sleep -Milliseconds ([int]($duration + 500))
-
-$player.Close()
-"""
-
-    script_file = tempfile.NamedTemporaryFile(
-        delete=False,
-        suffix=".ps1",
-        mode="w",
-        encoding="utf-8",
-    )
-
-    try:
-        script_file.write(script)
-        script_file.close()
-
-        result = subprocess.run(
-            [
-                "powershell",
-                "-STA",
-                "-NoProfile",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-File",
-                script_file.name,
-                audio_path,
-            ],
-            check=False,
-            capture_output=True,
-            text=True,
-        )
-
-        if result.returncode != 0:
-            logger.error(
-                "Erro ao tocar áudio: %s",
-                result.stderr.strip() or result.stdout.strip(),
-            )
-            return False
-
-        return True
-
-    finally:
-        try:
-            Path(script_file.name).unlink(missing_ok=True)
-        except OSError:
-            pass
+    from backend.core.local_speech import LocalAudioPlayer
+    epoch = getattr(_speech_context, "epoch", stop_epoch())
+    if interrupted(epoch):
+        return False
+    with LocalAudioPlayer() as player:
+        return player.play(Path(audio_path), 0, lambda: report_local("falando"),
+                           should_stop=lambda: interrupted(epoch))
 
 # =========================
 #  EDGE TTS
@@ -247,7 +173,7 @@ def _speak_with_coqui(text: str) -> bool:
 def _get_tts_engine():
     engine = pyttsx3.init()
     engine.setProperty("rate", 185)
-    engine.setProperty("volume", 0.95)
+    engine.setProperty("volume", get_settings().voice_volume)
 
     for voice in engine.getProperty("voices"):
         voice_text = f"{voice.name} {voice.id}".lower()
@@ -266,39 +192,59 @@ def _get_tts_engine():
 
 
 def _speak_with_pyttsx3(text: str) -> None:
+    epoch = getattr(_speech_context, "epoch", stop_epoch())
+    if interrupted(epoch):
+        return
     engine = _get_tts_engine()
-    engine.say(text)
-    engine.runAndWait()
-    engine.stop()
-
+    try:
+        report_local("falando")
+        engine.say(text)
+        engine.startLoop(False)
+        while engine.isBusy():
+            if interrupted(epoch):
+                engine.stop()
+                break
+            engine.iterate()
+            time.sleep(.03)
+        engine.endLoop()
+    finally:
+        engine.stop()
 
 # =========================
 #  FUNÇÃO PRINCIPAL DE FALA
 # =========================
-def _run_local_speech(text: str) -> None:
+def _run_local_speech(text: str, epoch=None) -> None:
     _load_dotenv()
+    epoch = stop_epoch() if epoch is None else epoch
+    _speech_context.epoch = epoch
+    if interrupted(epoch):
+        return
 
     def fallback(chunk):
+        if interrupted(epoch):
+            return
         if not _speak_with_coqui(chunk):
             _speak_with_pyttsx3(chunk)
 
     if _env_enabled("EDGE_TTS_ENABLED", True):
         from backend.core.local_speech import speak_chunks
-        speak_chunks(text, fallback)
+        speak_chunks(text, fallback, epoch=epoch)
     else:
         fallback(text)
 
 
 def _drain_speech_queue():
     while True:
-        text = _speech_queue.get()
+        text, epoch = _speech_queue.get()
         try:
-            _run_local_speech(text)
+            if not interrupted(epoch):
+                _run_local_speech(text, epoch)
         except Exception as exc:
             # Never replay the entire response after partially spoken chunks.
             logger.error("Erro geral no TTS: %s", exc)
         finally:
             _speech_queue.task_done()
+            report_local("ocioso", _speech_queue.qsize())
 
 
 def speak_text(text: str) -> None:
@@ -309,9 +255,12 @@ def speak_text(text: str) -> None:
         return
 
     logger.debug("Texto enviado ao TTS (%s caracteres)", len(clean_text))
+    if get_settings().voice_muted:
+        return
 
     with _speech_lock:
-        _speech_queue.put(clean_text)
+        _speech_queue.put((clean_text, stop_epoch()))
+        report_local(None, _speech_queue.qsize())
         if _speech_worker is None or not _speech_worker.is_alive():
             _speech_worker = threading.Thread(target=_drain_speech_queue, daemon=True)
             _speech_worker.start()

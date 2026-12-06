@@ -1,9 +1,15 @@
 import json
 import os
 import httpx
+from backend.modules.chat.latency import record
 
 OLLAMA_URL = "http://127.0.0.1:11434/api/chat"
 OLLAMA_KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "1h")
+
+
+def record_usage(data, model):
+    record(provider="ollama", model=model, input_tokens=data.get("prompt_eval_count", 0),
+           output_tokens=data.get("eval_count", 0), load_ms=round(data.get("load_duration", 0) / 1e6, 1))
 
 
 async def generate_response(messages, model="llama3", options=None):
@@ -38,6 +44,7 @@ async def generate_response(messages, model="llama3", options=None):
         ) from exc
 
     data = response.json()
+    record_usage(data, model)
     
     return data.get("message", {}).get("content", "Erro na resposta do Ollama")
 
@@ -64,6 +71,8 @@ async def stream_response(messages, model="llama3", options=None):
                         continue
 
                     data = json.loads(line)
+                    if data.get("done"):
+                        record_usage(data, model)
                     content = data.get("message", {}).get("content")
 
                     if content:

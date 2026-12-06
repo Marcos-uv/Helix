@@ -389,6 +389,9 @@ function createSpeechSession(started, requestId = null) {
   let firstAudio = false;
   let chunkIndex = 0;
   let stopPlayback = null;
+  let controlTimer = null;
+  let controlPolling = false;
+  let initialStopEpoch = null;
   const metrics = { request_id: requestId, tts_ms: [], first_audio_ms: null, gaps_ms: [] };
   isSpeaking = true;
 
@@ -446,6 +449,10 @@ function createSpeechSession(started, requestId = null) {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: clean, request_id: requestId, chunk_index: index }), signal: controller.signal,
       });
+      if (response.status === 409) {
+        session.configure({ voice_muted: true });
+        return null;
+      }
       if (!response.ok || !(response.headers.get("content-type") || "").includes("audio")) {
         throw new Error("TTS indisponível");
       }
@@ -523,7 +530,21 @@ function createSpeechSession(started, requestId = null) {
 
   const session = {
     metrics,
+    configure(control) {
+      if (cancelled) return;
+      if (initialStopEpoch === null) initialStopEpoch = control.stop_epoch;
+      if (control.voice_muted || (initialStopEpoch != null && control.stop_epoch !== initialStopEpoch)) {
+        session.cancel();
+        return;
+      }
+      if (Number.isFinite(control.voice_volume)) {
+        voiceVolume = Math.min(1, Math.max(0, control.voice_volume));
+        if (activeTtsAudio) activeTtsAudio.volume = voiceVolume;
+        if (typeof renderVoiceVolume === "function") renderVoiceVolume();
+      }
+    },
     push(text) {
+      if (cancelled) return;
       buffer += text;
       // Keep the trailing sentence until punctuation is followed by whitespace.
       // Code blocks are retained until the final flush, then removed.
@@ -569,6 +590,7 @@ function createSpeechSession(started, requestId = null) {
       enqueue(buffer);
       buffer = "";
       await playback;
+      if (controlTimer !== null) clearInterval(controlTimer);
       metrics.audio_done_ms = Math.round(performance.now() - started);
       if (!terminalReported) {
         terminalReported = true;
@@ -578,9 +600,11 @@ function createSpeechSession(started, requestId = null) {
         activeSpeechSession = null;
         finishSpeaking();
       }
+      return !cancelled;
     },
     cancel() {
       cancelled = true;
+      if (controlTimer !== null) clearInterval(controlTimer);
       wakeWindow();
       if (!terminalReported) {
         terminalReported = true;
@@ -596,16 +620,30 @@ function createSpeechSession(started, requestId = null) {
     },
   };
   activeSpeechSession = session;
+  if (requestId && typeof setInterval === "function") {
+    controlTimer = setInterval(async () => {
+      if (controlPolling || cancelled) return;
+      controlPolling = true;
+      try {
+        const response = await fetch(`${API_BASE_URL}/admin/settings/voice-state`,
+          { signal: AbortSignal.timeout(3000) });
+        if (response.ok && !cancelled) {
+          session.configure(await response.json());
+        }
+      } catch { }
+      finally { controlPolling = false; }
+    }, 750);
+  }
   return session;
 }
 
 async function speak(text) {
   const session = createSpeechSession(performance.now());
   session.push(text || "");
-  await session.finish();
+  if (await session.finish() === false && activeSpeechSession === null) finishSpeaking();
 }
 
-async function readVoiceChat(response, onToken) {
+async function readVoiceChat(response, onToken, onSettings = () => {}) {
   if (!response.ok) throw new Error(`Chat HTTP ${response.status}`);
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -614,6 +652,7 @@ async function readVoiceChat(response, onToken) {
   function consume(line) {
     if (!line.trim()) return;
     const event = JSON.parse(line);
+    if (event.type === "settings") onSettings(event.data);
     if (event.type === "token") onToken(String(event.data || ""));
     if (event.type === "result") result = event.data;
     if (event.type === "error") throw new Error(event.data);
@@ -717,7 +756,7 @@ async function sendMessage(message, voiceMode = false) {
       receivedTokens = true;
       if (firstTokenMs === null) firstTokenMs = Math.round(performance.now() - started);
       speech.push(token);
-    });
+    }, control => speech.configure(control));
     const textDoneMs = Math.round(performance.now() - started);
 
     if (data.conversation_id) {
@@ -744,13 +783,13 @@ async function sendMessage(message, voiceMode = false) {
       return;
     }
 
-    if (data.muted) {
+    if (data.muted || data.voice_muted) {
       speech.cancel();
       isSpeaking = false;
       finishSpeaking();
     } else {
       if (!receivedTokens) speech.push(helixSpeechResponse);
-      await speech.finish();
+      if (await speech.finish() === false && activeSpeechSession === null) finishSpeaking();
     }
     window.HELIX_LAST_LATENCY = {
       server: data.timings, first_token_ms: firstTokenMs,

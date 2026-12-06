@@ -1,4 +1,5 @@
 from __future__ import annotations
+from backend.core.obsidian_control import when_enabled
 
 from dataclasses import dataclass
 from datetime import datetime
@@ -26,6 +27,7 @@ class ParsedInboxNote:
     original_path: Path
 
 
+@when_enabled(list)
 def discover_inbox_notes() -> list[Path]:
     ensure_obsidian_structure()
 

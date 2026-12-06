@@ -99,7 +99,7 @@ class LocalSpeechTests(unittest.TestCase):
                 Player.entered += 1
                 return self
 
-            def play(self, path, leading_ms, on_started):
+            def play(self, path, leading_ms, on_started, should_stop=lambda: False):
                 played.append((path, leading_ms))
                 on_started()
                 return len(played) != 2

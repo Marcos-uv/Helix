@@ -4,6 +4,8 @@ import os
 import socket
 import ssl
 import sys
+import threading
+import time
 from pathlib import Path
 
 import requests
@@ -13,6 +15,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from scripts.twitch_health import validate_twitch, wait_for_backend, probe_irc
+from backend.core.integrations import twitch_epoch, report_twitch
 
 
 def load_local_env() -> None:
@@ -294,6 +297,7 @@ def parse_privmsg(
 
 
 def main() -> None:
+    initial_epoch = twitch_epoch()
     try:
         health = validate_twitch(TWITCH_BOT_TOKEN, TWITCH_BOT_NICK, TWITCH_CHANNEL)
     except RuntimeError as exc:
@@ -312,9 +316,11 @@ def main() -> None:
         print("[Backend] " + ("Disponível." if backend_ok else "Desligado ou indisponível; inicie o backend antes do listener."))
         return
     print("[Twitch] Aguardando o backend...")
-    if not wait_for_backend(HELIX_API_URL):
-        raise SystemExit("Backend não ficou disponível em 45 segundos. Confira a porta e HELIX_API_URL.")
+    if not wait_for_backend(HELIX_API_URL, timeout=420):
+        raise SystemExit("Backend não ficou disponível em 7 minutos. Confira a inicialização do banco/modelo, a porta e HELIX_API_URL.")
     print("🔌 Conectando no chat da Twitch...")
+    if twitch_epoch() != initial_epoch:
+        return
 
     raw_socket = socket.socket()
 
@@ -331,6 +337,26 @@ def main() -> None:
             6697,
         )
     )
+
+    stopped = threading.Event()
+    connected = threading.Event()
+
+    def heartbeat():
+        last_report = 0
+        while not stopped.wait(.5):
+            if twitch_epoch() != initial_epoch:
+                stopped.set()
+                try:
+                    twitch_socket.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+                break
+            if time.monotonic() - last_report >= 3:
+                report_twitch(connected.is_set(), TWITCH_CHANNEL)
+                last_report = time.monotonic()
+        report_twitch(False, TWITCH_CHANNEL)
+
+    threading.Thread(target=heartbeat, daemon=True).start()
 
     twitch_socket.send(
         f"PASS oauth:{TWITCH_BOT_TOKEN.removeprefix('oauth:')}\r\n".encode(
@@ -367,7 +393,7 @@ def main() -> None:
 
     buffer = ""
 
-    while True:
+    while not stopped.is_set():
         try:
             data = twitch_socket.recv(
                 2048,
@@ -403,6 +429,7 @@ def main() -> None:
             if " 001 " in line:
                 print("[Twitch] Autenticação IRC confirmada.")
             if " 366 " in line:
+                connected.set()
                 print(f"[Twitch] Entrada no canal #{TWITCH_CHANNEL} confirmada. Ouvindo mensagens.")
 
             #print(f"[RAW] {line}")
@@ -453,9 +480,10 @@ def main() -> None:
                 message=user_message,
             )
 
-            if helix_response:
+            if helix_response and not stopped.is_set() and twitch_epoch() == initial_epoch:
                 speak_helix_response(helix_response)
 
+    stopped.set()
     try:
         twitch_socket.close()
 

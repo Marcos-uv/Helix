@@ -7,6 +7,8 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import queue
+import threading
 
 import numpy as np
 import soundfile as sf
@@ -14,6 +16,8 @@ import soundfile as sf
 from backend.core.tts_cleaner import clean_text_for_tts
 from backend.core.tts_diagnostics import preserve_tts_sample
 from backend.core.tts_edge import generate_tts_audio
+from backend.core.voice_control import interrupted, stop_epoch, report_local
+from backend.core.settings import get_settings
 
 logger = logging.getLogger(__name__)
 
@@ -82,10 +86,10 @@ def prepare_audio(path: Path, leading_ms: int) -> tuple[Path, dict]:
 PLAYER_SCRIPT = r'''
 Add-Type -AssemblyName PresentationCore
 $player = New-Object System.Windows.Media.MediaPlayer
-$player.Volume = 1.0
 try {
     while ($null -ne ($line = [Console]::ReadLine())) {
         $command = $line | ConvertFrom-Json
+        $player.Volume = $command.volume
         $player.Open([Uri]::new([string]$command.path))
         $deadline = [DateTime]::UtcNow.AddSeconds(10)
         while (-not $player.NaturalDuration.HasTimeSpan) {
@@ -121,6 +125,7 @@ class LocalAudioPlayer:
     def __init__(self):
         self.process = None
         self.script_path = None
+        self.events = queue.Queue()
 
     def __enter__(self):
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8-sig", suffix=".ps1", delete=False) as script:
@@ -132,16 +137,28 @@ class LocalAudioPlayer:
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                 text=True, encoding="ascii", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
+            def read_events():
+                for line in self.process.stdout:
+                    self.events.put(line.strip())
+                self.events.put("error")
+            threading.Thread(target=read_events, daemon=True).start()
             return self
         except BaseException:
             self.script_path.unlink(missing_ok=True)
             raise
 
-    def play(self, path, leading_ms, on_started):
-        self.process.stdin.write(json.dumps({"path": str(path), "leading_ms": leading_ms}) + "\n")
+    def play(self, path, leading_ms, on_started, should_stop=lambda: False):
+        self.process.stdin.write(json.dumps({"path": str(path), "leading_ms": leading_ms,
+                                            "volume": get_settings().voice_volume}) + "\n")
         self.process.stdin.flush()
         while True:
-            event = self.process.stdout.readline().strip()
+            if should_stop():
+                self.process.terminate()
+                return False
+            try:
+                event = self.events.get(timeout=.15)
+            except queue.Empty:
+                continue
             if event == "started":
                 on_started()
             elif event == "done":
@@ -151,7 +168,10 @@ class LocalAudioPlayer:
 
     def __exit__(self, *_):
         try:
-            self.process.stdin.close()
+            try:
+                self.process.stdin.close()
+            except (OSError, BrokenPipeError):
+                pass
             try:
                 self.process.wait(timeout=3)
             except subprocess.TimeoutExpired:
@@ -162,10 +182,15 @@ class LocalAudioPlayer:
             self.script_path.unlink(missing_ok=True)
 
 
-def speak_chunks(text, fallback):
+def speak_chunks(text, fallback, epoch=None):
     """Block until all chunks finish. Failures fall back per chunk, never replaying prior text."""
     chunks = split_speech(text)
     if not chunks:
+        return
+    epoch = stop_epoch() if epoch is None else epoch
+    def cancelled():
+        return interrupted(epoch)
+    if cancelled():
         return
 
     def prepare(index):
@@ -196,13 +221,21 @@ def speak_chunks(text, fallback):
                 player = None
             try:
                 for index, chunk in enumerate(chunks):
+                    if cancelled():
+                        break
                     path = None
                     try:
+                        report_local("preparando", len(chunks) - index - 1)
                         path, details = futures.pop(index).result()
 
-                        if player is None or not player.play(path, details["leading_ms"], lambda: None):
+                        if cancelled():
+                            break
+                        if player is None or not player.play(path, details["leading_ms"],
+                                lambda: report_local("falando", len(chunks) - index - 1), should_stop=cancelled):
                             raise RuntimeError("Reprodução Edge TTS falhou")
                     except Exception as exc:
+                        if cancelled():
+                            break
                         logger.debug("Fallback da voz interna no trecho %s: %s", index, type(exc).__name__)
                         fallback(chunk)
                     finally:
@@ -223,3 +256,4 @@ def speak_chunks(text, fallback):
                     leftover.unlink(missing_ok=True)
                 except Exception:
                     pass
+    report_local("ocioso")

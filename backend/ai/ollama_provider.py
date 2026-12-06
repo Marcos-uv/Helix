@@ -8,10 +8,12 @@ def resolve_ollama_model(model) -> str:
     value = str(model or "").strip()
 
     if not value or value.lower() in {"auto", "default"}:
-        return DEFAULT_MODEL
+        from backend.core.settings import get_settings
+        return get_settings().ollama_model
 
     if value.lower().startswith("gpt-"):
-        return DEFAULT_MODEL
+        from backend.core.settings import get_settings
+        return get_settings().ollama_model
 
     return value
 

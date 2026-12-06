@@ -27,8 +27,10 @@ def measured_chat(function):
         request = args[0] if args else kwargs.get("request")
         trace = {"started": perf_counter(), "request_id": getattr(request, "request_id", None) or uuid4().hex}
         token = _trace.set(trace)
+        failed = True
         try:
             result = await function(*args, **kwargs)
+            failed = False
             mark("total_ms")
             timings = {key: value for key, value in trace.items() if key != "started"}
             if isinstance(result, dict):
@@ -36,6 +38,8 @@ def measured_chat(function):
             return result
         finally:
             mark("total_ms")
+            from backend.core.session_monitor import session
+            session.chat(trace, failed)
             logger.info("latency chat %s", {k: v for k, v in trace.items() if k != "started"})
             _trace.reset(token)
     return wrapped

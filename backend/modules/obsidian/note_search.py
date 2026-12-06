@@ -1,3 +1,4 @@
+from backend.core.obsidian_control import when_enabled
 from pathlib import Path
 
 from backend.modules.obsidian.obsidian_config import (
@@ -65,6 +66,7 @@ def calculate_note_score(note_path: Path, query: str, content: str) -> int:
     return score
 
 
+@when_enabled(list)
 def search_obsidian_notes(
     query: str,
     limit: int = 10,
@@ -125,6 +127,7 @@ def search_obsidian_notes(
     return results[:limit]
 
 
+@when_enabled(lambda: {"found": False, "error": "Integração com o Obsidian pausada."})
 def read_obsidian_note_by_path(
     relative_path: str,
     max_chars: int = 3000,

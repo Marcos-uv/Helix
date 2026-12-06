@@ -1,4 +1,4 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 
@@ -21,7 +21,13 @@ from backend.core.system_monitor import run_automatic_pc_checkup
 from backend.services.dashboard_service import update_helix_dashboard
 
 
-router = APIRouter()
+def require_obsidian():
+    from backend.core.settings import get_settings
+    if not get_settings().obsidian_enabled:
+        raise HTTPException(409, "A integração com o Obsidian está pausada.")
+
+
+router = APIRouter(dependencies=[Depends(require_obsidian)])
 
 
 class OrganizeNoteRequest(BaseModel):
