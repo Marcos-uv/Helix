@@ -310,7 +310,7 @@ def _build_pc_context(user_message: str) -> str:
                     f"driver: {gpu.get('driver_version')})\n"
                 )
 
-            context += "- Observação: a RX 7600 deste usuário tem 8 GB de VRAM; o Windows pode reportar 4 GB incorretamente.\n"
+            context += "- A VRAM reportada pelo Windows pode ter limitações; confirme os dados antes de concluir.\n"
             context += f"- Placa-mãe: {motherboard.get('manufacturer')} {motherboard.get('product')}\n"
             context += f"- Sistema operacional: {os_info.get('name')} {os_info.get('architecture')}\n"
 

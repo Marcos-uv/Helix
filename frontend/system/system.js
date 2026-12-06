@@ -565,7 +565,7 @@ function buildRecommendations(system) {
   if (!system.gpu?.name) {
     recommendations.push({
       title: "GPU em fase 2",
-      text: "A leitura avançada da GPU ainda depende do endpoint detalhado. Depois vamos detectar RX 7600, VRAM, driver e sensores.",
+      text: "A leitura avançada da GPU ainda depende do endpoint detalhado. A leitura inclui modelo, VRAM, driver e sensores quando disponíveis.",
     });
   }
 

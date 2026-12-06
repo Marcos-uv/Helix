@@ -1,3 +1,4 @@
+from backend.core.local_config import DEFAULT_USER_NAME
 from backend.core.obsidian_control import when_enabled
 from datetime import datetime
 from pathlib import Path
@@ -18,7 +19,7 @@ def log_command_to_obsidian(
     action: str,
     target: str,
     result: str,
-    user_name: str = "usuario",
+    user_name: str = DEFAULT_USER_NAME,
 ) -> Path:
     ensure_obsidian_structure()
 
@@ -55,7 +56,7 @@ def log_error_to_obsidian(
     error: str,
     context: str = "backend",
     user_message: str | None = None,
-    user_name: str = "usuario",
+    user_name: str = DEFAULT_USER_NAME,
 ) -> Path:
     ensure_obsidian_structure()
 
@@ -96,7 +97,7 @@ def log_event_to_obsidian(
     event: str,
     context: str = "system",
     details: str | None = None,
-    user_name: str = "usuario",
+    user_name: str = DEFAULT_USER_NAME,
 ) -> Path:
     ensure_obsidian_structure()
 
@@ -133,7 +134,7 @@ Este arquivo registra eventos normais do Helix.
 def log_conversation_to_obsidian(
     user_message: str,
     ai_response: str,
-    user_name: str = "usuario",
+    user_name: str = DEFAULT_USER_NAME,
 ) -> Path:
     ensure_obsidian_structure()
 

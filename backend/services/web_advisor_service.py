@@ -29,7 +29,7 @@ from backend.services.web_access_service import (
 
 
 HELIX_PROJECT_ROOT = Path(
-    os.environ.get("HELIX_PROJECT_ROOT", r"D:\Helix")
+    os.environ.get("HELIX_PROJECT_ROOT", str(Path(__file__).resolve().parents[2]))
 ).resolve()
 
 

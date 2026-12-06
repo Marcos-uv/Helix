@@ -7,7 +7,7 @@ from typing import Any
 
 
 HELIX_PROJECT_ROOT = Path(
-    os.environ.get("HELIX_PROJECT_ROOT", r"D:\Helix")
+    os.environ.get("HELIX_PROJECT_ROOT", str(Path(__file__).resolve().parents[3]))
 ).resolve()
 
 

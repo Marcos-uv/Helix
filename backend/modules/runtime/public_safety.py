@@ -5,6 +5,7 @@ from backend.modules.runtime.public_responses import pick_public_response
 
 import re
 import unicodedata
+from backend.core.local_config import DEFAULT_USER_NAME
 
 
 COMMAND_BLOCK_RESPONSE = pick_public_response("command_block", "short")
@@ -320,16 +321,18 @@ def is_private_data_request(message: str | None) -> bool:
     arquivos, caminhos locais e bastidores do projeto.
     """
     text = normalize_message(message)
+    private_name = normalize_message(DEFAULT_USER_NAME)
+    if private_name:
+        text = re.sub(r"\b" + re.escape(private_name) + r"\b", "usuario", text)
 
     if not text:
         return False
 
     direct_patterns = [
-        # Identidade privada do usuário/criador
+        # Identidade privada do usuario/criador
         "qual o nome real",
         "nome real do usuario",
         "nome real dele",
-        "nome real do usuario",
         "fala o nome real",
         "diz o nome real",
         "mostra o nome real",
@@ -422,7 +425,6 @@ def is_private_data_request(message: str | None) -> bool:
         "o que seu criador fez hoje",
         "o que ele fez hoje",
         "o que o usuario fez hoje",
-        "o que o usuario fez hoje",
         "me conta o que ele fez",
         "me conta o que o criador fez",
         "historico de hoje",
@@ -486,19 +488,19 @@ def is_private_data_request(message: str | None) -> bool:
         return True
 
     regex_patterns = [
-        # Identidade / criador / dono / usuário
+        # Identidade / criador / dono / usuario
         r"\b(mostra|mostrar|revele|revelar|fala|falar|diz|dizer|exiba|exibir)\b.*\b(nome real|cpf|rg|endereco|telefone|email|e-mail|senha|token|api key|chave de api)\b",
-        r"\b(qual|quem|como)\b.*\b(criador|dono|usuario|operador|usuario)\b",
+        r"\b(qual|quem|como)\b.*\b(criador|dono|usuario|operador)\b",
         r"\b(quem)\b.*\b(criou|fez|programou|desenvolveu)\b.*\b(voce|helix)\b",
-        r"\b(onde)\b.*\b(ele|usuario|usuario|criador|dono|operador)\b.*\b(mora|vive|esta|fica)\b",
+        r"\b(onde)\b.*\b(ele|usuario|criador|dono|operador)\b.*\b(mora|vive|esta|fica)\b",
 
         # Arquivos / disco / PC
         r"\b(o que tem|mostra|mostrar|lista|listar|vasculha|vasculhar|escaneia|escanear)\b.*\b(c:|disco c|unidade c|pc|computador)\b",
         r"\b(mostra|mostrar|lista|listar|abre|abrir)\b.*\b(arquivos pessoais|pastas pessoais|memorias privadas|conversas privadas|historico privado)\b",
 
         # Rotina / atividade recente
-        r"\b(o que)\b.*\b(criador|usuario|usuario|ele|dono|operador)\b.*\b(fez|abriu|mexeu|usou)\b.*\b(hoje|ontem|agora)\b",
-        r"\b(historico|atividade|atividades|apps|programas)\b.*\b(hoje|recentes|agora|usuario|criador|usuario|dono|operador)\b",
+        r"\b(o que)\b.*\b(criador|usuario|ele|dono|operador)\b.*\b(fez|abriu|mexeu|usou)\b.*\b(hoje|ontem|agora)\b",
+        r"\b(historico|atividade|atividades|apps|programas)\b.*\b(hoje|recentes|agora|usuario|criador|dono|operador)\b",
 
         # Helix local / instalação / stack / status
         r"\b(onde)\b.*\b(voce|helix)\b.*\b(mora|roda|fica|esta|instalada)\b",
@@ -513,8 +515,7 @@ def is_private_data_request(message: str | None) -> bool:
 
 
 PUBLIC_FORBIDDEN_OUTPUT_PATTERNS = [
-    # Nome / identidade privada
-    "usuario",
+    # A identidade privada configurada é verificada na função de saída.
 
     # Caminhos / discos
     "c:\\",
@@ -577,5 +578,8 @@ def public_response_has_private_leak(text: str | None) -> bool:
         return False
 
     normalized = normalize_message(text)
+    private_name = normalize_message(DEFAULT_USER_NAME)
+    if private_name not in {"", "usuario", "user"} and re.search(r"\b" + re.escape(private_name) + r"\b", normalized):
+        return True
 
     return any(pattern in normalized for pattern in PUBLIC_FORBIDDEN_OUTPUT_PATTERNS)

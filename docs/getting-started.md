@@ -25,6 +25,8 @@ Copy-Item .env.example .env
 
 Se o `.env` já existe, preserve-o em vez de sobrescrevê-lo. Preencha `DATABASE_URL`, o provedor inicial e, quando necessário, as credenciais de OpenAI/Twitch. O `.env` não é versionado.
 
+`HELIX_USER_NAME` define o usuário local das conversas e memórias. Para manter dados de uma instalação anterior, use o mesmo identificador já usado nela; mudar essa opção não renomeia automaticamente os registros existentes. O padrão genérico para novas instalações é `usuario`.
+
 ## PostgreSQL
 
 Crie um banco e um usuário próprios pelo pgAdmin ou por outra ferramenta de administração. O backend cria as tabelas ausentes na inicialização; isso não substitui a instalação do PostgreSQL, a criação do banco nem um sistema completo de migrações.

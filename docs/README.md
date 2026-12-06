@@ -2,6 +2,8 @@
 
 ## Guias atuais
 
+- [Privacidade e publicação](privacy.md): configurações pessoais, histórico e cuidados antes de abrir o repositório.
+
 - [Instalação e execução](getting-started.md): requisitos, banco, modelos, desktop, web, Twitch e testes.
 - [Persona e regras atuais](persona/current_behavior.md): caminho de prompt ativo, estilo, contexto e limites públicos.
 - [Painel de configurações](architecture/settings_panel.md): preferências, controles, sessão e logs.

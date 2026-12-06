@@ -167,7 +167,7 @@ def run_automatic_pc_checkup(
             "Investigar as maiores pastas apontadas pelo scanner médio."
         )
         next_steps.append(
-            "Rodar auditoria específica em uma pasta suspeita, por exemplo: C:\\Users\\usuario\\AppData\\Local"
+            "Rodar auditoria específica em uma pasta suspeita, por exemplo: %LOCALAPPDATA%"
         )
         next_steps.append(
             "Rodar auditoria completa pesada apenas quando necessário, pois pode demorar vários minutos."

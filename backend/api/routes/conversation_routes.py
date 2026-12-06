@@ -1,3 +1,4 @@
+from backend.core.local_config import DEFAULT_USER_NAME
 from datetime import datetime
 from typing import Literal
 
@@ -22,7 +23,7 @@ class RenameConversationRequest(BaseModel):
 
 @router.get("/conversations")
 def list_conversations(
-    user_name: str = "usuario",
+    user_name: str = DEFAULT_USER_NAME,
     space: Literal["private", "twitch"] | None = None,
     db: Session = Depends(get_db),
 ):
@@ -90,7 +91,7 @@ def list_conversations(
 @router.get("/conversations/{conversation_id}/messages")
 def get_conversation_messages(
     conversation_id: int,
-    user_name: str = "usuario",
+    user_name: str = DEFAULT_USER_NAME,
     space: Literal["private", "twitch"] | None = None,
     db: Session = Depends(get_db),
 ):
@@ -180,7 +181,7 @@ def get_conversation_messages(
 @router.delete("/conversations/{conversation_id}")
 def archive_conversation(
     conversation_id: int,
-    user_name: str = "usuario",
+    user_name: str = DEFAULT_USER_NAME,
     db: Session = Depends(get_db),
 ):
     user = get_or_create_user(db, user_name)
@@ -224,7 +225,7 @@ def archive_conversation(
 def rename_conversation(
     conversation_id: int,
     request: RenameConversationRequest,
-    user_name: str = "usuario",
+    user_name: str = DEFAULT_USER_NAME,
     db: Session = Depends(get_db),
 ):
     user = get_or_create_user(db, user_name)

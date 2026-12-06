@@ -35,10 +35,9 @@ def load_local_env():
 
 load_local_env()
 
-DATABASE_URL = os.getenv(
-    "DATABASE_URL",
-    "postgresql://helix:configure_localmente@127.0.0.1:5433/helix"
-)
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+if not DATABASE_URL:
+    raise RuntimeError("Configure DATABASE_URL no .env antes de iniciar a Helix.")
 
 engine = create_engine(
     DATABASE_URL,

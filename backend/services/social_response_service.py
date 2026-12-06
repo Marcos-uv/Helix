@@ -210,7 +210,7 @@ BACK_TO_NORMAL_PHRASES = {
     "desativar modo demo",
     "encerra modo demo",
     "encerra o modo demo",
-    "modo usuario",
+    "modo usuário",
 }
 
 DREAM_OF_WORKING_PATTERNS = {
@@ -323,7 +323,7 @@ def get_reflex_response(
     # Ainda não muda estado persistente. Só responde de forma natural.
     if has_any(compact, BACK_TO_NORMAL_PHRASES):
         return choice([
-            "Voltando ao modo usuario. Menos teatro para visitante, mais caos técnico supervisionado.",
+            "Voltando ao modo usuário. Menos teatro para visitante, mais caos técnico supervisionado.",
             "Modo normal restaurado. A plateia imaginária pode ir embora, o laboratório voltou a ser nosso.",
             "Beleza, encerrando o showzinho social. Agora volta a programação normal: bugs, backend e decisões questionáveis.",
         ])

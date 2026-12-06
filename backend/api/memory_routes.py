@@ -1,3 +1,4 @@
+from backend.core.local_config import DEFAULT_USER_NAME
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -20,7 +21,7 @@ router = APIRouter(
 
 class MemoryCreateRequest(BaseModel):
     content: str
-    user_name: str = "usuario"
+    user_name: str = DEFAULT_USER_NAME
     owner_type: str = "user"
     category: str = "general"
     importance: int = Field(default=3, ge=1, le=5)

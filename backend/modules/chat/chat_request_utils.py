@@ -1,4 +1,5 @@
 from __future__ import annotations
+from backend.core.local_config import DEFAULT_USER_NAME
 
 from backend.ai.factory import get_provider
 
@@ -7,12 +8,12 @@ def get_request_user_name(request) -> str:
     user_name = getattr(request, "user_name", None)
 
     if not user_name:
-        return "usuario"
+        return DEFAULT_USER_NAME
 
     clean_name = str(user_name).strip()
 
     if not clean_name:
-        return "usuario"
+        return DEFAULT_USER_NAME
 
     return clean_name
 

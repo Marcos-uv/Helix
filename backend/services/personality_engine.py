@@ -1,3 +1,4 @@
+from backend.core.local_config import DEFAULT_USER_NAME
 import re
 import unicodedata
 
@@ -170,7 +171,7 @@ def _detect_user_tired(user_message: str, tone_mode: str | None = None) -> bool:
 
 def build_personality_context(
     user_message: str,
-    user_name: str = "usuario",
+    user_name: str = DEFAULT_USER_NAME,
     tone_mode: str | None = None,
     voice_mode: bool = False,
 ) -> str:
@@ -198,7 +199,7 @@ def build_personality_context(
             + tone_instruction
         )
     """
-    user_name = (user_name or "usuario").strip() or "usuario"
+    user_name = (user_name or DEFAULT_USER_NAME).strip() or DEFAULT_USER_NAME
     text = normalize_text(user_message)
 
     notes: list[str] = []
@@ -219,15 +220,15 @@ def build_personality_context(
         )
 
     # Usuário principal
-    if normalize_text(user_name) in {"usuario", "usuario", "usuario", "usuario"}:
+    if normalize_text(user_name) == normalize_text(DEFAULT_USER_NAME):
         notes.append(
-            "O interlocutor provavelmente é o usuario. Pode usar mais intimidade, piadas internas e cutucadas controladas."
+            "O interlocutor provavelmente é o usuário. Pode usar mais intimidade, piadas internas e cutucadas controladas."
         )
 
     # Amigo/demo
     if _detect_friend_demo(user_message, user_name=user_name, tone_mode=tone_mode):
         notes.append(
-            "Modo amigo/demo detectado: seja mais provocativa e social, mas proteja dados do usuario e não libere comandos sensíveis para visitantes."
+            "Modo amigo/demo detectado: seja mais provocativa e social, mas proteja dados do usuário e não libere comandos sensíveis para visitantes."
         )
         notes.append(
             "Se visitante pedir ação perigosa, negue com humor ácido. Demonstração não é licença para transformar o PC em experimento de incêndio."
@@ -304,7 +305,7 @@ def build_personality_context(
 
 def build_personality_debug(
     user_message: str,
-    user_name: str = "usuario",
+    user_name: str = DEFAULT_USER_NAME,
     tone_mode: str | None = None,
     voice_mode: bool = False,
 ) -> dict:
