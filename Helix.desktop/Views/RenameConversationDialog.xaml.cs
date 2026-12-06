@@ -1,5 +1,5 @@
 using System.Windows;
-using System.Windows.Input;
+using Helix.Desktop.Services;
 
 namespace Helix.Desktop.Views;
 
@@ -8,6 +8,7 @@ public partial class RenameConversationDialog : Window
     public RenameConversationDialog(string currentTitle)
     {
         InitializeComponent();
+        NativeWindowAppearance.Attach(this);
         TitleInput.Text = currentTitle;
 
         Loaded += (_, _) =>
@@ -32,8 +33,4 @@ public partial class RenameConversationDialog : Window
         DialogResult = true;
     }
 
-    private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-    {
-        DragMove();
-    }
 }
