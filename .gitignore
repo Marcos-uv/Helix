@@ -23,6 +23,7 @@ logs/
 
 # IDE
 .idea/
+.eucode/
 
 # VS Code
 .vscode/
