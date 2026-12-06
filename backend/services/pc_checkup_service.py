@@ -164,6 +164,9 @@ def build_automatic_checkup_response() -> str:
 
 
 def save_pc_checkup_to_obsidian(checkup: dict) -> Path | None:
+    from backend.core.settings import get_settings
+    if not get_settings().obsidian_enabled:
+        return None
     try:
         diagnostics_dir = HELIX_LOGS_DIR / "Diagnosticos"
         diagnostics_dir.mkdir(parents=True, exist_ok=True)

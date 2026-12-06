@@ -21,6 +21,8 @@ from backend.core.tts_edge import generate_tts_audio
 from backend.core.tts_diagnostics import preserve_tts_sample
 from backend.schemas.chat_schema import ChatRequest, TTSRequest, VoicePlaybackMetric
 from backend.services.chat_service import process_chat_logic
+from backend.core.session_monitor import session
+from backend.core.settings import get_settings
 
 
 router = APIRouter()
@@ -29,6 +31,7 @@ logger = logging.getLogger(__name__)
 
 @router.post("/voice/metrics", status_code=204)
 async def voice_playback_metrics(metric: VoicePlaybackMetric):
+    session.audio(metric.request_id, metric.event)
     logger.info("latency playback request_id=%s event=%s elapsed_ms=%.1f chunk_index=%s gap_ms=%s audio_duration_ms=%s audio_peak=%s",
                 metric.request_id, metric.event, metric.elapsed_ms, metric.chunk_index, metric.gap_ms,
                 metric.audio_duration_ms, metric.audio_peak)
@@ -37,6 +40,10 @@ async def voice_playback_metrics(metric: VoicePlaybackMetric):
 
 @router.post("/tts")
 async def tts(request: TTSRequest):
+    if get_settings().voice_muted:
+        return JSONResponse(status_code=409, content={"error": "Áudio mutado nas configurações."})
+    if request.request_id:
+        session.audio(request.request_id, "audio_prepared")
     started = perf_counter()
     audio_path = None
     try:

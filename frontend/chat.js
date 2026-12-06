@@ -287,9 +287,6 @@ function clearChatConversationId() {
 }
 
 function buildPayload(message) {
-  const model = modelInput?.value.trim() || "";
-  const provider = providerSelect?.value || "auto";
-
   const payload = {
     message: message,
     user_message: message,
@@ -303,14 +300,6 @@ function buildPayload(message) {
     voice_mode: false,
     ...window.helixSpace.payload(),
   };
-
-  if (model) {
-    payload.model = model;
-  }
-
-  if (provider && provider !== "auto") {
-    payload.provider = provider;
-  }
 
   if (currentConversationId) {
     payload.conversation_id = currentConversationId;
@@ -864,3 +853,26 @@ window.addEventListener("helix-space-change", () => {
 autoResizeInput();
 loadConversations();
 messageInput.focus();
+
+// Display the shared backend choice; this page does not keep a separate model.
+async function syncCentralSettings() {
+  if (providerSelect) {
+    providerSelect.disabled = true;
+    providerSelect.title = "Configurado no backend da Helix";
+  }
+  if (modelInput) {
+    modelInput.readOnly = true;
+    modelInput.title = "Configurado no backend da Helix";
+  }
+  try {
+    const response = await fetch("/admin/settings");
+    if (!response.ok) return;
+    const settings = await response.json();
+    if (providerSelect) providerSelect.value = settings.provider;
+    if (modelInput) modelInput.value = settings.active_model;
+  } catch (error) {
+    console.debug("Configuração central indisponível", error);
+  }
+}
+window.addEventListener("focus", syncCentralSettings);
+syncCentralSettings();

@@ -10,6 +10,9 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 LOGS_DIR = PROJECT_ROOT / "logs"
 
 _POLLING_PATHS = (
+    "/admin/settings/voice-state",
+    "/admin/settings/overview",
+    "/admin/settings/logs",
     "/system/metrics",
     "/system/metrics/live",
     "/system/detail",
@@ -56,6 +59,9 @@ def configure_logging() -> None:
     level = _level_from_env()
     root_logger = logging.getLogger()
     root_logger.setLevel(level)
+    from backend.core.session_monitor import SessionLogHandler
+    if not any(isinstance(handler, SessionLogHandler) for handler in root_logger.handlers):
+        root_logger.addHandler(SessionLogHandler())
 
     LOGS_DIR.mkdir(parents=True, exist_ok=True)
 

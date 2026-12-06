@@ -77,6 +77,9 @@ def extract_obsidian_note_data(message: str) -> dict:
 
 
 def build_create_obsidian_note_response(user_message: str) -> str:
+    from backend.core.settings import get_settings
+    if not get_settings().obsidian_enabled:
+        return "A integração com o Obsidian está pausada nas configurações."
     note_data = extract_obsidian_note_data(user_message)
 
     title = note_data.get("title")

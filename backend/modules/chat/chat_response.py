@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 
 from backend.core.tts_cleaner import clean_text_for_tts
+from backend.core.settings import get_settings
 
 
 def sanitize_public_text(text: str) -> str:
@@ -51,4 +52,5 @@ def build_chat_response(text: str, request=None, conversation_id=None) -> dict:
         "provider": provider,
         "model": model,
         "conversation_id": conversation_id,
+        "voice_muted": get_settings().voice_muted,
     }

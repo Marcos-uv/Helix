@@ -24,6 +24,9 @@ from backend.modules.commands.obsidian_commands import (
 
 
 def execute_command(action: str, target: str):
+    from backend.core.settings import get_settings
+    if (str(action).startswith("obsidian") or "obsidian" in str(target).lower()) and not get_settings().obsidian_enabled:
+        return "A integração com o Obsidian está pausada nas configurações."
     action = (action or "").lower().strip()
     original_target = (target or "").strip()
     target = original_target

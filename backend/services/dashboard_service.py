@@ -416,6 +416,9 @@ def build_helix_dashboard_auto_block(checkup: dict) -> str:
 
 
 def update_helix_dashboard(checkup: dict | None = None) -> Path | None:
+    from backend.core.settings import get_settings
+    if not get_settings().obsidian_enabled:
+        return None
     try:
         dashboard_path = HELIX_BRAIN_DIR / "Dashboard Helix.md"
         dashboard_path.parent.mkdir(parents=True, exist_ok=True)

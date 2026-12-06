@@ -1,4 +1,5 @@
 from __future__ import annotations
+from backend.core.obsidian_control import when_enabled
 
 import os
 from pathlib import Path
@@ -137,6 +138,7 @@ LOGS_FOLDERS = {
 # Inicialização
 # -------------------------------------------------------------------
 
+@when_enabled(None)
 def ensure_obsidian_structure() -> None:
     """
     Garante que a estrutura oficial do Obsidian exista.

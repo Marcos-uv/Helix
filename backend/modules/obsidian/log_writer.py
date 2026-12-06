@@ -1,3 +1,4 @@
+from backend.core.obsidian_control import when_enabled
 from datetime import datetime
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from backend.modules.obsidian.file_utils import (
 )
 
 
+@when_enabled(None)
 def log_command_to_obsidian(
     user_message: str,
     action: str,
@@ -48,6 +50,7 @@ Este arquivo registra comandos executados pelo Helix.
     return log_path
 
 
+@when_enabled(None)
 def log_error_to_obsidian(
     error: str,
     context: str = "backend",
@@ -88,6 +91,7 @@ Este arquivo registra erros capturados pelo Helix.
     return log_path
 
 
+@when_enabled(None)
 def log_event_to_obsidian(
     event: str,
     context: str = "system",
@@ -125,6 +129,7 @@ Este arquivo registra eventos normais do Helix.
     return log_path
 
 
+@when_enabled(None)
 def log_conversation_to_obsidian(
     user_message: str,
     ai_response: str,

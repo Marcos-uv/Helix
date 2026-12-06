@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from backend.core.settings import apply_chat_settings
 from backend.modules.chat.latency import mark, measured_chat
 
 from sqlalchemy.orm import Session
@@ -943,6 +944,7 @@ Se perguntarem algo que pareça inventário da casa, dado pessoal, detalhe local
 
 @measured_chat
 async def process_chat_logic(request, db: Session, on_token=None):
+    apply_chat_settings(request)
     user_message = request.message.strip()
     user_name = get_request_user_name(request)
     voice_mode = get_voice_mode(request)

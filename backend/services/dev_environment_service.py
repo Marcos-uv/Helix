@@ -538,6 +538,9 @@ def generate_dev_environment_report() -> dict:
     }
 
 def save_dev_environment_report_to_obsidian(report: dict | None = None) -> Path | None:
+    from backend.core.settings import get_settings
+    if not get_settings().obsidian_enabled:
+        return None
     try:
         if report is None:
             report = generate_dev_environment_report()

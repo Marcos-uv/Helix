@@ -90,9 +90,11 @@ class GPTProvider(AIProvider):
         value = str(model or "").strip()
 
         if not value or value.lower() in {"auto", "default"}:
-            return "gpt-5-mini"
+            from backend.core.settings import get_settings
+            return get_settings().openai_model
 
         if value.lower().startswith(("llama", "qwen", "mistral", "gemma")):
-            return "gpt-5-mini"
+            from backend.core.settings import get_settings
+            return get_settings().openai_model
 
         return value

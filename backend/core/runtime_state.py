@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from threading import Lock
 from typing import Literal
+from backend.core.settings import get_settings
 
 AccessProfile = Literal["private", "public"]
 
@@ -9,7 +10,8 @@ class RuntimeState:
     access_profile: AccessProfile = "private"
     muted: bool = False
 
-_state = RuntimeState()
+_initial = get_settings()
+_state = RuntimeState(muted=_initial.muted, access_profile=_initial.access_profile)
 _lock = Lock()
 
 def get_runtime_state() -> RuntimeState:
@@ -21,7 +23,7 @@ def get_runtime_state() -> RuntimeState:
     
 def set_access_profile(profile: AccessProfile) -> RuntimeState:
     if profile not in ("private", "public"):
-        raise ValueErro("access_profile inválido")
+        raise ValueError("access_profile inválido")
     
     with _lock:
         _state.access_profile = profile
