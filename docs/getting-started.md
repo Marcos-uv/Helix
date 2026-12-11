@@ -11,7 +11,7 @@ Este guia acompanha a prévia `0.6.0-alpha.1`. O ambiente principal é Windows c
 - Internet para OpenAI, Edge TTS e Twitch. Usar Ollama não torna automaticamente a cadeia de voz offline.
 - Node.js para executar os testes do áudio web, caso vá desenvolver o projeto.
 
-O Coqui é opcional em execução e fica desabilitado por padrão, embora o pacote `TTS` ainda esteja incluído no `requirements.txt`. A instalação completa pode baixar dependências grandes. A captura de microfone também depende do dispositivo e das bibliotecas de áudio do Windows.
+O Edge TTS é o único motor de síntese de voz utilizado pela Helix e depende de conexão com a internet. A captura de microfone também depende do dispositivo e das bibliotecas de áudio do Windows.
 
 ## Preparar o projeto
 

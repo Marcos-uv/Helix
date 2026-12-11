@@ -68,8 +68,8 @@ class LocalSpeechTests(unittest.TestCase):
             finally:
                 output.unlink(missing_ok=True)
 
-    def test_prefetch_is_parallel_playback_ordered_and_fallback_does_not_repeat(self):
-        paths, played, fallback = [], [], []
+    def test_prefetch_is_parallel_playback_ordered_and_continues_after_failure(self):
+        paths, played = [], []
         second_started = threading.Event()
         lock = threading.Lock()
         active = maximum = 0
@@ -107,24 +107,35 @@ class LocalSpeechTests(unittest.TestCase):
             def __exit__(self, *_):
                 pass
 
-        with patch("backend.core.local_speech.generate_tts_audio", generate), patch("backend.core.local_speech.LocalAudioPlayer", Player), patch("backend.core.local_speech.preserve_tts_sample"):
-            speak_chunks("Primeira. Segunda. Terceira.", fallback.append)
+        with patch("backend.core.local_speech.generate_tts_audio", generate), \
+             patch("backend.core.local_speech.LocalAudioPlayer", Player), \
+             patch("backend.core.local_speech.preserve_tts_sample"), \
+             self.assertLogs("backend.core.local_speech", level="WARNING") as logs:
+
+            speak_chunks("Primeira. Segunda. Terceira.")
+
         self.assertEqual(maximum, 2)
         self.assertEqual(Player.entered, 1)
         self.assertEqual([lead for _, lead in played], [1200, 0, 0])
-        self.assertEqual(fallback, ["Segunda."])
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("Falha no trecho de áudio 1", logs.output[0])
         self.assertTrue(all(not path.exists() for path in paths))
         self.assertTrue(all(not path.exists() for path, _ in played))
 
-    def test_synthesis_failure_only_falls_back_for_affected_chunk(self):
-        fallback = []
-
+    def test_synthesis_failure_is_logged_without_playback(self):
         async def fail(_):
             raise RuntimeError("offline")
 
-        with patch("backend.core.local_speech.generate_tts_audio", fail), patch("backend.core.local_speech.LocalAudioPlayer"):
-            speak_chunks("Erro. Nove.", fallback.append)
-        self.assertEqual(fallback, ["Erro.", "Nove."])
+        with patch("backend.core.local_speech.generate_tts_audio", fail), \
+             patch("backend.core.local_speech.LocalAudioPlayer") as player, \
+             self.assertLogs("backend.core.local_speech", level="WARNING") as logs:
+
+            speak_chunks("Erro. Nove.")
+
+        self.assertEqual(len(logs.output), 2)
+        self.assertIn("Falha no trecho de áudio 0", logs.output[0])
+        self.assertIn("Falha no trecho de áudio 1", logs.output[1])
+        player.return_value.play.assert_not_called()
 
 
 if __name__ == "__main__":

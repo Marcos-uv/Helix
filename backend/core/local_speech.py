@@ -182,8 +182,8 @@ class LocalAudioPlayer:
             self.script_path.unlink(missing_ok=True)
 
 
-def speak_chunks(text, fallback, epoch=None):
-    """Block until all chunks finish. Failures fall back per chunk, never replaying prior text."""
+def speak_chunks(text, epoch=None):
+    """Block until all chunks finish or playback is interrupted."""
     chunks = split_speech(text)
     if not chunks:
         return
@@ -217,7 +217,7 @@ def speak_chunks(text, fallback, epoch=None):
                 player = LocalAudioPlayer()
                 player.__enter__()
             except Exception:
-                logger.warning("Reprodutor interno indisponível; usando fallback por trecho")
+                logger.warning("Reprodutor interno indisponível")
                 player = None
             try:
                 for index, chunk in enumerate(chunks):
@@ -236,8 +236,7 @@ def speak_chunks(text, fallback, epoch=None):
                     except Exception as exc:
                         if cancelled():
                             break
-                        logger.debug("Fallback da voz interna no trecho %s: %s", index, type(exc).__name__)
-                        fallback(chunk)
+                        logger.warning("Falha no trecho de áudio %d: %s", index, type(exc).__name__)
                     finally:
                         if path is not None:
                             path.unlink(missing_ok=True)

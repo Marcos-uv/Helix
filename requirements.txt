@@ -11,7 +11,6 @@ psycopg2-binary==2.9.12
 
 # AI and HTTP clients
 openai==2.33.0
-elevenlabs==2.45.0
 httpx==0.28.1
 requests==2.33.1
 
@@ -24,9 +23,4 @@ psutil==7.2.2
 edge-tts==7.3.1
 soundfile==0.13.1
 PyAudio==0.2.14
-playsound==1.2.2
-pyttsx3==2.99
 SpeechRecognition==3.16.1
-
-# Optional local Coqui fallback used by backend/core/voice_handler.py.
-TTS==0.22.0
