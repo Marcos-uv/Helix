@@ -1,8 +1,8 @@
-from backend.core.local_config import DEFAULT_USER_NAME
+from backend.core.config import get_identity_settings
 from datetime import datetime
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
@@ -23,7 +23,9 @@ class RenameConversationRequest(BaseModel):
 
 @router.get("/conversations")
 def list_conversations(
-    user_name: str = DEFAULT_USER_NAME,
+    user_name: str = Query(
+        default_factory=lambda: get_identity_settings().helix_user_name
+    ),
     space: Literal["private", "twitch"] | None = None,
     db: Session = Depends(get_db),
 ):
@@ -91,7 +93,9 @@ def list_conversations(
 @router.get("/conversations/{conversation_id}/messages")
 def get_conversation_messages(
     conversation_id: int,
-    user_name: str = DEFAULT_USER_NAME,
+    user_name: str = Query(
+        default_factory=lambda: get_identity_settings().helix_user_name
+    ),
     space: Literal["private", "twitch"] | None = None,
     db: Session = Depends(get_db),
 ):
@@ -181,7 +185,9 @@ def get_conversation_messages(
 @router.delete("/conversations/{conversation_id}")
 def archive_conversation(
     conversation_id: int,
-    user_name: str = DEFAULT_USER_NAME,
+    user_name: str = Query(
+        default_factory=lambda: get_identity_settings().helix_user_name
+    ),
     db: Session = Depends(get_db),
 ):
     user = get_or_create_user(db, user_name)
@@ -225,7 +231,9 @@ def archive_conversation(
 def rename_conversation(
     conversation_id: int,
     request: RenameConversationRequest,
-    user_name: str = DEFAULT_USER_NAME,
+    user_name: str = Query(
+        default_factory=lambda: get_identity_settings().helix_user_name
+    ),
     db: Session = Depends(get_db),
 ):
     user = get_or_create_user(db, user_name)

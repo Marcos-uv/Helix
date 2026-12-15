@@ -5,7 +5,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 from openai import AsyncOpenAI
 
-from backend.ai.factory import _load_dotenv
+from backend.core.config import ProviderSettings
 from backend.core.runtime_state import get_runtime_state, set_muted, set_access_profile
 from backend.core.settings import HelixSettings, get_settings, save_settings, defaults
 from scripts.ollama_startup import prepare_local_model
@@ -53,32 +53,84 @@ async def list_models(provider: str):
         except (httpx.HTTPError, KeyError, ValueError, TypeError):
             return {"models": [], "available": False, "message": "Ollama indisponível. Use Testar conexão para iniciar e preparar o modelo."}
     if provider == "openai":
-        _load_dotenv()
         try:
-            async with AsyncOpenAI(timeout=15, max_retries=0, http_client=httpx.AsyncClient(trust_env=False)) as client:
+            config = ProviderSettings()
+
+            if config.openai_api_key is None:
+                return {
+                    "models": [],
+                    "available": False,
+                    "message": "Chave da OpenAI não configurada."
+                }
+
+            async with AsyncOpenAI(
+                api_key=config.openai_api_key.get_secret_value(),
+                timeout=15,
+                max_retries=0,
+                http_client=httpx.AsyncClient(trust_env=False)
+            ) as client:
                 models = await client.models.list()
-                names = sorted(model.id for model in models.data if openai_chat_model(model.id))
-            return {"models": names, "available": True, "message": "Modelos disponíveis na sua conta."}
+                names = sorted(
+                    model.id for model in models.data
+                    if openai_chat_model(model.id)
+                )
+
+            return {
+                "models": names,
+                "available": True,
+                "message": "Modelos disponíveis na sua conta."
+            }
+
         except Exception:
-            return {"models": [], "available": False, "message": "Não foi possível listar os modelos. Confira a conexão e a chave da OpenAI no backend."}
-    raise HTTPException(422, "Provedor inválido.")
+            return {
+                "models": [],
+                "available": False,
+                "message": "Não foi possível listar os modelos. Confira a conexão e a chave da OpenAI no backend."
+            }
 
 
 async def validate_connection(settings):
     if settings.provider == "ollama":
         try:
-            await asyncio.to_thread(prepare_local_model, settings.ollama_model)
+            await asyncio.to_thread(
+                prepare_local_model,
+                settings.ollama_model
+            )
             return "Ollama conectado e modelo pronto."
+
         except RuntimeError as exc:
             raise HTTPException(503, str(exc)) from None
-    _load_dotenv()
-    try:
-        async with AsyncOpenAI(timeout=15, max_retries=0, http_client=httpx.AsyncClient(trust_env=False)) as client:
-            await client.models.retrieve(settings.openai_model)
-        return "OpenAI conectada e modelo disponível."
-    except Exception:
-        raise HTTPException(503, "Não foi possível acessar esse modelo. Confira o nome, a conexão e a chave da OpenAI no backend.") from None
 
+    try:
+        config = ProviderSettings()
+    except Exception:
+        raise HTTPException(
+            503,
+            "Configuração do provedor OpenAI inválida."
+        ) from None
+
+    if config.openai_api_key is None:
+        raise HTTPException(
+            503,
+            "Chave da OpenAI não configurada."
+        )
+
+    try:
+        async with AsyncOpenAI(
+            api_key=config.openai_api_key.get_secret_value(),
+            timeout=15,
+            max_retries=0,
+            http_client=httpx.AsyncClient(trust_env=False)
+        ) as client:
+            await client.models.retrieve(settings.openai_model)
+
+        return "OpenAI conectada e modelo disponível."
+
+    except Exception:
+        raise HTTPException(
+            503,
+            "Não foi possível acessar esse modelo. Confira o nome, a conexão e a chave da OpenAI no backend."
+        ) from None
 
 @router.post("/test")
 async def test_connection(settings: HelixSettings):

@@ -1,10 +1,8 @@
 from __future__ import annotations
-
-import os
 import re
 from pathlib import Path
 from typing import Any
-
+from backend.core.config import InfrastructureSettings
 from backend.services.web_access_service import (
     WebSearchResult,
     build_practical_summary,
@@ -27,10 +25,7 @@ from backend.services.web_access_service import (
 # A v2 pode usar LLM com contexto web + contexto do projeto.
 # ============================================================
 
-
-HELIX_PROJECT_ROOT = Path(
-    os.environ.get("HELIX_PROJECT_ROOT", str(Path(__file__).resolve().parents[2]))
-).resolve()
+HELIX_PROJECT_ROOT = InfrastructureSettings().helix_project_root
 
 
 ADVISOR_TRIGGERS = [

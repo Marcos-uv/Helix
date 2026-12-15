@@ -3,29 +3,64 @@ from collections import deque
 from datetime import datetime, timezone
 import logging
 import os
-from pathlib import Path
+from dotenv import dotenv_values
+from backend.core.config import ENV_PATH
 import re
 from threading import RLock
 from time import monotonic
 from uuid import uuid4
 
-ROOT = Path(__file__).resolve().parents[2]
-
-
 def redact(text):
     secrets = dict(os.environ)
+
     try:
-        for line in (ROOT / ".env").read_text(encoding="utf-8-sig").splitlines():
-            if "=" in line and not line.lstrip().startswith("#"):
-                key, value = line.split("=", 1)
-                secrets[key.strip()] = value.strip().strip('"').strip("'")
+        file_secrets = dotenv_values(
+            ENV_PATH,
+            encoding="utf-8-sig",
+            interpolate=False,
+        )
     except OSError:
-        pass
-    for key, value in secrets.items():
-        if len(value) >= 4 and (any(word in key.upper() for word in ("TOKEN", "SECRET", "PASSWORD", "API_KEY")) or key == "DATABASE_URL"):
-            text = text.replace(value, "[oculto]")
-    text = re.sub(r"(?i)(?:postgres(?:ql)?://)[^\s\"']+", "[conexão do banco oculta]", text)
-    text = re.sub(r"(?i)(?:oauth:|Bearer\s+|sk-)[A-Za-z0-9_.-]+", "[credencial oculta]", text)
+        file_secrets = {}
+
+    sensitive_values = set()
+
+    for source in (secrets, file_secrets):
+        for key, value in source.items():
+            sensitive = (
+                any(
+                    word in key.upper()
+                    for word in (
+                        "TOKEN",
+                        "SECRET",
+                        "PASSWORD",
+                        "API_KEY",
+                    )
+                )
+                or key.upper() == "DATABASE_URL"
+            )
+
+            if sensitive and value and len(value) >= 4:
+                sensitive_values.add(value)
+
+    for value in sorted(
+        sensitive_values,
+        key=len,
+        reverse=True,
+    ):
+        text = text.replace(value, "[oculto]")
+
+    text = re.sub(
+        r"(?i)postgres(?:ql)?(?:\+[a-z0-9_]+)?://[^\s\"']+",
+        "[conexão do banco oculta]",
+        text,
+    )
+
+    text = re.sub(
+        r"(?i)(?:oauth:|Bearer\s+|sk-)[A-Za-z0-9_.-]+",
+        "[credencial oculta]",
+        text,
+    )
+
     return text
 
 

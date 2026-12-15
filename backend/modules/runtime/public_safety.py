@@ -5,7 +5,7 @@ from backend.modules.runtime.public_responses import pick_public_response
 
 import re
 import unicodedata
-from backend.core.local_config import DEFAULT_USER_NAME
+from backend.core.config import get_identity_settings
 
 
 COMMAND_BLOCK_RESPONSE = pick_public_response("command_block", "short")
@@ -321,7 +321,9 @@ def is_private_data_request(message: str | None) -> bool:
     arquivos, caminhos locais e bastidores do projeto.
     """
     text = normalize_message(message)
-    private_name = normalize_message(DEFAULT_USER_NAME)
+    private_name = normalize_message(
+        get_identity_settings().helix_user_name
+    )
     if private_name:
         text = re.sub(r"\b" + re.escape(private_name) + r"\b", "usuario", text)
 
@@ -578,7 +580,9 @@ def public_response_has_private_leak(text: str | None) -> bool:
         return False
 
     normalized = normalize_message(text)
-    private_name = normalize_message(DEFAULT_USER_NAME)
+    private_name = normalize_message(
+        get_identity_settings().helix_user_name
+    )
     if private_name not in {"", "usuario", "user"} and re.search(r"\b" + re.escape(private_name) + r"\b", normalized):
         return True
 

@@ -33,15 +33,23 @@ class OllamaStartupTests(unittest.TestCase):
         return context, session
 
     def test_central_provider_respects_false_even_with_an_api_key(self):
-        with patch("backend.ai.factory._load_dotenv"), patch.dict(os.environ, {"USE_GPT": "false", "OPENAI_API_KEY": "test-key"}, clear=True):
-            self.assertEqual(get_default_provider_name(), "ollama")
+            with patch.dict(os.environ, {"USE_GPT": "false", "OPENAI_API_KEY": "test-key"}, clear=True):
+                self.assertEqual(get_default_provider_name(), "ollama")
 
     def test_central_provider_supports_legacy_and_default_selection(self):
-        for values, expected in [({"USE_GPT": "true"}, "openai"),
-                                 ({"USER_GPT": "false"}, "ollama"),
-                                 ({"OPENAI_API_KEY": "test-key"}, "openai"), ({}, "ollama")]:
-            with self.subTest(values=values), patch("backend.ai.factory._load_dotenv"), patch.dict(os.environ, values, clear=True):
-                self.assertEqual(get_default_provider_name(), expected)
+        for values, expected in [
+            ({"USE_GPT": "true"}, "openai"),
+            ({"USER_GPT": "false"}, "ollama"),
+            ({"OPENAI_API_KEY": "test-key"}, "openai"),
+            ({}, "ollama")
+        ]:
+            with self.subTest(values=values), patch.dict(
+                os.environ, values, clear=True
+            ):
+                self.assertEqual(
+                    get_default_provider_name(),
+                    expected
+                )
 
     def test_gpt_does_not_start_server_or_load_model(self):
         with patch.object(startup, "get_default_provider_name", return_value="openai"), patch.object(startup.requests, "Session") as session, patch.object(startup, "start_server") as start:

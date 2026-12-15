@@ -6,9 +6,24 @@ from backend.ai.gpt_provider import GPTProvider
 from backend.schemas.chat_schema import ChatRequest, TTSRequest
 from backend.modules.chat.latency import mark, measured_chat
 from backend.core.tts_edge import generate_tts_audio
+from backend.core.config import ProviderSettings
 
 
 class LatencyTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        config = ProviderSettings(
+            _env_file=None,
+            openai_api_key="test-key",
+            helix_gpt5_mini_reasoning_effort="low"
+        )
+
+        config_patch = patch(
+            "backend.ai.gpt_provider.ProviderSettings",
+            return_value=config
+        )
+
+        config_patch.start()
+        self.addCleanup(config_patch.stop)
     async def test_request_id_is_preserved_for_audio_correlation(self):
         @measured_chat
         async def chat(request):
@@ -34,7 +49,7 @@ class LatencyTests(unittest.IsolatedAsyncioTestCase):
                 return events()
 
         client = SimpleNamespace(close=AsyncMock(), chat=SimpleNamespace(completions=SimpleNamespace(create=AsyncMock(return_value=Stream()))))
-        with patch("backend.ai.gpt_provider.AsyncOpenAI", return_value=client), patch.dict("os.environ", {"HELIX_GPT5_MINI_REASONING_EFFORT": "low"}):
+        with patch("backend.ai.gpt_provider.AsyncOpenAI", return_value=client):
             provider = GPTProvider()
             @measured_chat
             async def chat():

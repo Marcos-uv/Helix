@@ -8,6 +8,7 @@ import time
 import requests
 
 from backend.ai.factory import get_default_provider_name
+from backend.core.config import ProviderSettings
 
 BASE_URL = "http://127.0.0.1:11434"
 
@@ -48,7 +49,7 @@ def prepare_selected_model(server_timeout=30, warmup_timeout=300):
     if get_default_provider_name() != "ollama":
         print("[Inicialização] GPT selecionado; etapa do Ollama dispensada.", flush=True)
         return {"provider": "openai"}
-    # Load provider modules only after the central .env configuration was read.
+    # Load the local provider only when Ollama is selected.
     from backend.ai.ollama_provider import resolve_ollama_model
     model = resolve_ollama_model("auto")
     return prepare_local_model(model, server_timeout, warmup_timeout)
@@ -82,7 +83,7 @@ def prepare_local_model(model, server_timeout=30, warmup_timeout=300):
             started = time.monotonic()
             response = session.post(BASE_URL + "/api/generate", json={
                 "model": model, "prompt": "", "stream": False,
-                "keep_alive": os.getenv("OLLAMA_KEEP_ALIVE", "1h"),
+                "keep_alive": ProviderSettings().ollama_keep_alive,
             }, timeout=(5, warmup_timeout))
             response.raise_for_status()
             result = response.json()

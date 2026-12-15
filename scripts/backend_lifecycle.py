@@ -21,23 +21,22 @@ from psycopg2.extensions import parse_dsn
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+
+from backend.core.config import InfrastructureSettings
+
 RUNS = ROOT / "logs" / "lifecycle"
 SERVICE = "postgresql-helix-18"
 
 
 def database_url():
-    # Match database.py's project .env precedence, without printing credentials.
-    values = {}
-    env = ROOT / ".env"
-    if env.exists():
-        for line in env.read_text(encoding="utf-8-sig").splitlines():
-            if "=" in line and not line.lstrip().startswith("#"):
-                key, value = line.split("=", 1)
-                values[key.strip()] = value.strip().strip('"').strip("'")
-    url = values.get("DATABASE_URL") or os.getenv("DATABASE_URL")
-    if not url:
-        raise RuntimeError("Configure DATABASE_URL no .env antes do teste.")
-    return url
+    config = InfrastructureSettings()
+
+    if config.database_url is None:
+        raise RuntimeError(
+            "Configure DATABASE_URL no .env antes do teste."
+        )
+
+    return config.database_url.get_secret_value()
 
 
 def database_ready(url):

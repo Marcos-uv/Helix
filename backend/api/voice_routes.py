@@ -1,6 +1,5 @@
 import logging
 import json
-import os
 import tempfile
 from time import perf_counter
 from pathlib import Path
@@ -12,7 +11,7 @@ from fastapi.concurrency import run_in_threadpool
 from openai import AsyncOpenAI
 from sqlalchemy.orm import Session
 
-from backend.ai.factory import _load_dotenv
+from backend.core.config import ProviderSettings, VoiceSettings
 from backend.core.database import get_db
 from backend.core.logging_config import format_exception_short
 from backend.core.obsidian_service import log_error_to_obsidian
@@ -127,11 +126,9 @@ async def voice_transcribe(duration: int = 6):
             "error": str(e),
         }
 
-
 @router.post("/voice/transcribe-file")
 async def voice_transcribe_file(audio: UploadFile = File(...)):
     started = perf_counter()
-    _load_dotenv()
 
     audio_bytes = await audio.read()
 
@@ -144,51 +141,78 @@ async def voice_transcribe_file(audio: UploadFile = File(...)):
     suffix = Path(audio.filename or "audio.webm").suffix or ".webm"
     temp_path = None
 
-    client = AsyncOpenAI(
-        http_client=httpx.AsyncClient(trust_env=False),
-    )
-
     try:
-        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as temp_file:
+        provider_config = ProviderSettings()
+        voice_config = VoiceSettings()
+
+        if provider_config.openai_api_key is None:
+            return {
+                "text": "",
+                "error": "Chave da OpenAI não configurada.",
+            }
+
+        with tempfile.NamedTemporaryFile(
+            delete=False,
+            suffix=suffix
+        ) as temp_file:
             temp_file.write(audio_bytes)
             temp_path = temp_file.name
 
-        with open(temp_path, "rb") as audio_file:
-            transcription = await client.audio.transcriptions.create(
-                model=os.getenv("OPENAI_TRANSCRIBE_MODEL", "gpt-4o-mini-transcribe"),
-                file=audio_file,
-                language="pt",
-            )
+        async with AsyncOpenAI(
+            api_key=provider_config.openai_api_key.get_secret_value(),
+            http_client=httpx.AsyncClient(trust_env=False),
+        ) as client:
 
-        return {"text": transcription.text.strip(), "timings": {"transcription_ms": round((perf_counter() - started) * 1000, 1)}}
+            with open(temp_path, "rb") as audio_file:
+                transcription = await client.audio.transcriptions.create(
+                    model=voice_config.openai_transcribe_model,
+                    file=audio_file,
+                    language="pt",
+                )
+
+        return {
+            "text": transcription.text.strip(),
+            "timings": {
+                "transcription_ms": round(
+                    (perf_counter() - started) * 1000, 1
+                )
+            }
+        }
 
     except Exception as e:
-        logger.error("Erro em /voice/transcribe-file: %s", format_exception_short(e))
+        logger.error(
+            "Erro em /voice/transcribe-file: %s",
+            type(e).__name__
+        )
 
         try:
             log_error_to_obsidian(
-                error=str(e),
+                error=type(e).__name__,
                 context="/voice/transcribe-file",
                 user_message=audio.filename,
             )
         except Exception as log_exc:
-            logger.warning("Erro ao registrar falha de arquivo no Obsidian: %s", log_exc)
+            logger.warning(
+                "Erro ao registrar falha de arquivo no Obsidian: %s",
+                type(log_exc).__name__
+            )
 
         return {
             "text": "",
-            "error": str(e),
+            "error": "Não foi possível transcrever o áudio.",
         }
 
     finally:
-        logger.info("latency transcription_ms=%.1f", (perf_counter() - started) * 1000)
-        await client.close()
+        logger.info(
+            "latency transcription_ms=%.1f",
+            (perf_counter() - started) * 1000
+        )
 
         if temp_path:
             try:
                 Path(temp_path).unlink(missing_ok=True)
             except OSError:
                 pass
-
 
 @router.post("/voice/chat")
 async def voice_chat(duration: int = 5, db: Session = Depends(get_db)):

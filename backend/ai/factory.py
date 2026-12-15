@@ -1,62 +1,21 @@
-import os
-from pathlib import Path
-
-
-def _load_dotenv() -> None:
-    env_path = Path(__file__).resolve().parents[2] / ".env"
-    if not env_path.exists():
-        return
-
-    for raw_line in env_path.read_text(encoding="utf-8").splitlines():
-        line = raw_line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-
-        key, value = line.split("=", 1)
-        key = key.strip()
-        value = value.strip().strip('"').strip("'")
-
-        if key and key not in os.environ:
-            os.environ[key] = value
-
-
-def _env_flag(name: str) -> bool | None:
-    value = os.getenv(name)
-
-    if value is None:
-        return None
-
-    return value.strip().lower() in {
-        "1",
-        "true",
-        "yes",
-        "sim",
-        "on",
-    }
+from backend.core.settings import get_settings
 
 
 def get_default_provider_name() -> str:
     """Resolve the shared backend choice without creating an API client."""
-    _load_dotenv()
-    from backend.core.settings import get_settings
     return get_settings().provider
 
 
 def get_provider(provider_name: str | None = None):
     """
-    Escolhe o provider de IA do Helix.
+    Provider enabled.
 
-    provider_name pode vir do frontend:
-    - "openai"
-    - "gpt"
-    - "ollama"
-    - "local"
-    - "auto" ou None
+    - openai / gpt
+    - ollama / local
+    - auto / None
 
-    Se vier "auto" ou None, usa a regra do .env.
+    A seleção automática respeita as preferências centralizadas.
     """
-
-    _load_dotenv()
 
     selected = (provider_name or "auto").strip().lower()
 

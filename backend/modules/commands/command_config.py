@@ -2,11 +2,11 @@ import os
 from pathlib import Path
 
 from backend.modules.obsidian.obsidian_config import OBSIDIAN_VAULT_PATH
+from backend.core.config import InfrastructureSettings, PROJECT_ROOT
 
-
-OBSIDIAN_VAULT_NAME = os.environ.get(
-    "HELIX_OBSIDIAN_VAULT_NAME",
-    OBSIDIAN_VAULT_PATH.name,
+OBSIDIAN_VAULT_NAME = (
+    InfrastructureSettings().obsidian_vault_name
+    or OBSIDIAN_VAULT_PATH.name
 )
 
 OBSIDIAN_CONFIG_PATH = (
@@ -83,7 +83,7 @@ AUTO_LINK_STOPWORDS = {
 }
 
 
-KNOWN_APPS_CACHE_PATH = Path("data") / "known_apps.json"
+KNOWN_APPS_CACHE_PATH = PROJECT_ROOT / "data" / "known_apps.json"
 
 
 KNOWN_APP_IGNORED_PATH_KEYWORDS = {

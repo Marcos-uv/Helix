@@ -1,17 +1,18 @@
 """Keep a bounded local sample of original TTS files for playback diagnosis."""
 import logging
-import os
+
+from backend.core.config import VoiceSettings, PROJECT_ROOT
 from pathlib import Path
 from threading import Lock
 from uuid import uuid4
 
 logger = logging.getLogger(__name__)
-DEBUG_DIR = Path(__file__).resolve().parents[2] / "logs" / "tts_debug"
+DEBUG_DIR = PROJECT_ROOT / "logs" / "tts_debug"
 _lock = Lock()
 
 
 def preserve_tts_sample(audio: bytes) -> Path | None:
-    if os.getenv("HELIX_TTS_DEBUG_AUDIO", "true").lower() in {"0", "false", "off"}:
+    if not VoiceSettings().helix_tts_debug_audio:
         return None
     try:
         with _lock:

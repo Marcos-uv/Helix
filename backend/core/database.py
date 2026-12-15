@@ -1,7 +1,4 @@
 from datetime import datetime
-from pathlib import Path
-import os
-
 from sqlalchemy import (
     create_engine,
     Column,
@@ -12,32 +9,18 @@ from sqlalchemy import (
     ForeignKey,
     Index,
 )
+from backend.core.config import InfrastructureSettings
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import declarative_base, sessionmaker, relationship
 
-def load_local_env():
-    env_path = Path.cwd() / ".env"
+_config = InfrastructureSettings()
 
-    if not env_path.exists():
-        return
-    
-    for line in env_path.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
+if _config.database_url is None:
+    raise RuntimeError(
+        "Configure DATABASE_URL no .env antes de iniciar a Helix."
+    )
 
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-
-        key, value = line.split("=", 1)
-        key = key.strip()
-        value = value.strip().strip('"').strip("'")
-
-        os.environ[key] = value
-
-load_local_env()
-
-DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
-if not DATABASE_URL:
-    raise RuntimeError("Configure DATABASE_URL no .env antes de iniciar a Helix.")
+DATABASE_URL = _config.database_url.get_secret_value()
 
 engine = create_engine(
     DATABASE_URL,

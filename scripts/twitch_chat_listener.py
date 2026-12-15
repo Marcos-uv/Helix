@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import os
+
 import socket
 import ssl
 import sys
@@ -16,32 +16,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from scripts.twitch_health import validate_twitch, wait_for_backend, probe_irc
 from backend.core.integrations import twitch_epoch, report_twitch
-
-
-def load_local_env() -> None:
-    env_path = PROJECT_ROOT / ".env"
-
-    if not env_path.exists():
-        return
-
-    for raw_line in env_path.read_text(
-        encoding="utf-8-sig",
-    ).splitlines():
-        line = raw_line.strip()
-
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-
-        key, value = line.split("=", 1)
-
-        key = key.strip()
-        value = value.strip().strip('"').strip("'")
-
-        if key:
-            os.environ[key] = value
-
-
-load_local_env()
+from backend.core.config import TwitchSettings, InfrastructureSettings
 
 def speak_helix_response(text: str) -> None:
     if not text:
@@ -56,39 +31,34 @@ def speak_helix_response(text: str) -> None:
         print(f"[TTS indisponivel] {exc}")
 
 
-TWITCH_BOT_TOKEN = os.getenv("TWITCH_BOT_TOKEN")
-TWITCH_BOT_NICK = os.getenv("TWITCH_BOT_NICK")
-TWITCH_CHANNEL = os.getenv("TWITCH_CHANNEL")
+_twitch_config = TwitchSettings()
+_infrastructure_config = InfrastructureSettings()
 
-HELIX_API_URL = os.getenv(
-    "HELIX_API_URL",
-    "http://127.0.0.1:8001/chat",
+if _twitch_config.twitch_bot_token is None:
+    raise RuntimeError("TWITCH_BOT_TOKEN não configurado.")
+
+if not _twitch_config.twitch_bot_nick.strip():
+    raise RuntimeError("TWITCH_BOT_NICK não configurado.")
+
+if not _twitch_config.twitch_channel.strip().lstrip("#"):
+    raise RuntimeError("TWITCH_CHANNEL não configurado.")
+
+
+TWITCH_BOT_TOKEN = _twitch_config.twitch_bot_token.get_secret_value()
+
+TWITCH_BOT_NICK = (
+    _twitch_config.twitch_bot_nick.strip().lower()
 )
 
-HELIX_TWITCH_OBSERVE_URL = os.getenv(
-    "HELIX_TWITCH_OBSERVE_URL",
-    "http://127.0.0.1:8001/library/twitch/observe",
+TWITCH_CHANNEL = (
+    _twitch_config.twitch_channel.strip().lower().lstrip("#")
 )
 
+HELIX_API_URL = _infrastructure_config.helix_api_url
 
-if not TWITCH_BOT_TOKEN:
-    raise RuntimeError(
-        "TWITCH_BOT_TOKEN não configurado no .env",
-    )
-
-if not TWITCH_BOT_NICK:
-    raise RuntimeError(
-        "TWITCH_BOT_NICK não configurado no .env",
-    )
-
-if not TWITCH_CHANNEL:
-    raise RuntimeError(
-        "TWITCH_CHANNEL não configurado no .env",
-    )
-
-
-TWITCH_BOT_NICK = TWITCH_BOT_NICK.lower()
-TWITCH_CHANNEL = TWITCH_CHANNEL.lower().lstrip("#")
+HELIX_TWITCH_OBSERVE_URL = (
+    _twitch_config.helix_twitch_observe_url
+)
 
 
 # Conversa fixa para o chat público da Twitch.

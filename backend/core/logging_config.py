@@ -1,12 +1,9 @@
-from __future__ import annotations
-
 import logging
-import os
 from logging.handlers import RotatingFileHandler
-from pathlib import Path
+
+from backend.core.config import InfrastructureSettings, PROJECT_ROOT
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
 LOGS_DIR = PROJECT_ROOT / "logs"
 
 _POLLING_PATHS = (
@@ -48,15 +45,12 @@ def format_exception_short(exc: Exception, limit: int = 180) -> str:
     return " | ".join(parts)
 
 
-def _level_from_env() -> int:
-    name = os.getenv("HELIX_LOG_LEVEL", "INFO").strip().upper()
-    return getattr(logging, name, logging.INFO)
-
-
 def configure_logging() -> None:
     """Configura logs técnicos sem transformar o terminal em um dump de debug."""
 
-    level = _level_from_env()
+    settings = InfrastructureSettings()
+    level = getattr(logging, settings.helix_log_level)
+
     root_logger = logging.getLogger()
     root_logger.setLevel(level)
     from backend.core.session_monitor import SessionLogHandler

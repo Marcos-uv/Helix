@@ -1,10 +1,9 @@
 import json
-import os
 import httpx
 from backend.modules.chat.latency import record
+from backend.core.config import ProviderSettings
 
 OLLAMA_URL = "http://127.0.0.1:11434/api/chat"
-OLLAMA_KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "1h")
 
 
 def record_usage(data, model):
@@ -18,7 +17,7 @@ async def generate_response(messages, model="llama3", options=None):
         "messages": messages,
         "stream": False,
         "think": False,
-        "keep_alive": OLLAMA_KEEP_ALIVE,
+        "keep_alive": ProviderSettings().ollama_keep_alive,
     }
 
     if options:
@@ -55,7 +54,7 @@ async def stream_response(messages, model="llama3", options=None):
         "messages": messages,
         "stream": True,
         "think": False,
-        "keep_alive": OLLAMA_KEEP_ALIVE,
+        "keep_alive": ProviderSettings().ollama_keep_alive,
     }
 
     if options:

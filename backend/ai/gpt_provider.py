@@ -1,6 +1,5 @@
 import logging
-import os
-
+from backend.core.config import ProviderSettings
 import httpx
 from openai import AsyncOpenAI
 from backend.ai.provider import AIProvider
@@ -12,15 +11,20 @@ logger = logging.getLogger(__name__)
 
 class GPTProvider(AIProvider):
     def __init__(self):
+        self.config = ProviderSettings()
+
+        if self.config.openai_api_key is None:
+            raise ValueError("Chave da OpenAI não configurada.")
+
         self.client = AsyncOpenAI(
+            api_key=self.config.openai_api_key.get_secret_value(),
             http_client=httpx.AsyncClient(trust_env=False)
         )
-
     def _parameters(self, messages, model):
         parameters = {"model": model, "messages": messages}
         effort = None
         if model == "gpt-5-mini" or model.startswith("gpt-5-mini-"):
-            effort = os.getenv("HELIX_GPT5_MINI_REASONING_EFFORT", "low").strip().lower()
+            effort = self.config.helix_gpt5_mini_reasoning_effort.strip().lower()
             if effort not in {"minimal", "low", "medium", "high"}:
                 raise ValueError("HELIX_GPT5_MINI_REASONING_EFFORT deve ser minimal, low, medium ou high")
             parameters["reasoning_effort"] = effort

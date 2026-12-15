@@ -7,8 +7,9 @@ from threading import RLock
 from typing import Literal
 
 from pydantic import BaseModel, Field
+from backend.core.config import ProviderSettings, PROJECT_ROOT
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = PROJECT_ROOT
 SETTINGS_PATH = ROOT / "data" / "settings.json"
 _lock = RLock()
 
@@ -30,20 +31,19 @@ class HelixSettings(BaseModel):
 
 
 def defaults():
-    values = {}
-    path = ROOT / ".env"
-    if path.exists():
-        for line in path.read_text(encoding="utf-8-sig").splitlines():
-            if "=" in line and not line.lstrip().startswith("#"):
-                key, value = line.split("=", 1)
-                values[key.strip()] = value.strip().strip('"').strip("'")
-    def value(key, default=None):
-        return os.getenv(key, values.get(key, default))
-    configured = value("USE_GPT", value("USER_GPT"))
-    gpt = bool(value("OPENAI_API_KEY")) if configured is None else configured.strip().lower() in {"1", "true", "yes", "sim", "on"}
-    return HelixSettings(provider="openai" if gpt else "ollama",
-                         openai_model=value("OPENAI_MODEL", "gpt-5-mini"),
-                         ollama_model=value("OLLAMA_MODEL", "qwen3.5:9b"))
+    settings = ProviderSettings(_env_file=ROOT / ".env")
+
+    gpt = (
+        bool(settings.openai_api_key)
+        if settings.use_gpt is None
+        else settings.use_gpt
+    )
+
+    return HelixSettings(
+        provider="openai" if gpt else "ollama",
+        openai_model=settings.openai_model,
+        ollama_model=settings.ollama_model,
+    )
 
 
 def get_settings():

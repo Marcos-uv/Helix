@@ -1,4 +1,4 @@
-from backend.core.local_config import DEFAULT_USER_NAME
+from backend.core.config import get_identity_settings
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -21,7 +21,9 @@ router = APIRouter(
 
 class MemoryCreateRequest(BaseModel):
     content: str
-    user_name: str = DEFAULT_USER_NAME
+    user_name: str = Field(
+        default_factory=lambda: get_identity_settings().helix_user_name
+    )
     owner_type: str = "user"
     category: str = "general"
     importance: int = Field(default=3, ge=1, le=5)

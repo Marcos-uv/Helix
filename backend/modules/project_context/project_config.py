@@ -1,15 +1,12 @@
 from __future__ import annotations
 
-import os
+from backend.core.config import InfrastructureSettings
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 
-HELIX_PROJECT_ROOT = Path(
-    os.environ.get("HELIX_PROJECT_ROOT", str(Path(__file__).resolve().parents[3]))
-).resolve()
-
+HELIX_PROJECT_ROOT = InfrastructureSettings().helix_project_root
 
 KNOWN_PROJECTS: dict[str, dict[str, Any]] = {
     "helix": {

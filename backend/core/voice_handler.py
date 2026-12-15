@@ -1,13 +1,11 @@
-import os
 import logging
 import threading
 import queue
-from pathlib import Path
-
 import speech_recognition as sr
 
 from backend.core.voice_control import stop_epoch, interrupted, report_local
 from backend.core.settings import get_settings
+from backend.core.config import VoiceSettings
 
 
 logger = logging.getLogger(__name__)
@@ -18,50 +16,15 @@ _speech_worker = None
 
 
 # =========================
-#  LOAD .ENV MANUAL
-# =========================
-def _load_dotenv() -> None:
-    env_path = Path(__file__).resolve().parents[2] / ".env"
-
-    if not env_path.exists():
-        logger.debug(".env não encontrado em %s", env_path)
-        return
-
-    for raw_line in env_path.read_text(encoding="utf-8").splitlines():
-        line = raw_line.strip()
-
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-
-        key, value = line.split("=", 1)
-        key = key.strip()
-        value = value.strip().strip('"').strip("'")
-
-        if key and key not in os.environ:
-            os.environ[key] = value
-
-
-def _env_enabled(name: str, default: bool = True) -> bool:
-    value = os.getenv(name)
-
-    if value is None:
-        return default
-
-    return value.strip().lower() in {"1", "true", "yes", "sim", "on"}
-
-
-
-# =========================
 #  FUNÇÃO PRINCIPAL DE FALA
 # =========================
 def _run_local_speech(text: str, epoch=None) -> None:
-    _load_dotenv()
     epoch = stop_epoch() if epoch is None else epoch
 
     if interrupted(epoch):
         return
 
-    if not _env_enabled("EDGE_TTS_ENABLED", True):
+    if not VoiceSettings().edge_tts_enabled:
         return
 
     from backend.core.local_speech import speak_chunks

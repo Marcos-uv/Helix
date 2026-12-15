@@ -1,4 +1,4 @@
-from backend.core.local_config import DEFAULT_USER_NAME
+from backend.core.config import get_identity_settings
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -17,7 +17,9 @@ ChatSource = Literal[
 class ChatRequest(BaseModel):
     message: str
     request_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{16,64}$")
-    user_name: str = DEFAULT_USER_NAME
+    user_name: str = Field(
+        default_factory=lambda: get_identity_settings().helix_user_name
+    )
 
     conversation_id: int | None = None
 

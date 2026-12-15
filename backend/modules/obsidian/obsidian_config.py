@@ -1,37 +1,14 @@
 from __future__ import annotations
 from backend.core.obsidian_control import when_enabled
-
-import os
 from pathlib import Path
-
-
-def load_local_env() -> None:
-    env_path = Path.cwd() / ".env"
-
-    if not env_path.exists():
-        return
-
-    for raw_line in env_path.read_text(encoding="utf-8").splitlines():
-        line = raw_line.strip()
-
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-
-        key, value = line.split("=", 1)
-
-        key = key.strip()
-        value = value.strip().strip('"').strip("'")
-
-        if key:
-            os.environ[key] = value
-
-
-load_local_env()
+from backend.core.config import InfrastructureSettings
 
 
 # -------------------------------------------------------------------
 # Caminhos principais
 # -------------------------------------------------------------------
+
+_config = InfrastructureSettings()
 
 DEFAULT_OBSIDIAN_ROOT_PATH = (
     Path.home()
@@ -39,30 +16,23 @@ DEFAULT_OBSIDIAN_ROOT_PATH = (
     / "Helix Vault"
 )
 
-OBSIDIAN_ROOT_PATH = Path(
-    os.getenv(
-        "OBSIDIAN_ROOT_PATH",
-        str(DEFAULT_OBSIDIAN_ROOT_PATH),
-    )
-).expanduser().resolve()
+OBSIDIAN_ROOT_PATH = (
+    _config.obsidian_root_path
+    or DEFAULT_OBSIDIAN_ROOT_PATH
+).resolve()
 
-HELIX_BRAIN_DIR = Path(
-    os.getenv(
-        "OBSIDIAN_BRAIN_PATH",
-        str(OBSIDIAN_ROOT_PATH / "Helix Brain 1.0"),
-    )
-).expanduser().resolve()
+HELIX_BRAIN_DIR = (
+    _config.obsidian_brain_path
+    or OBSIDIAN_ROOT_PATH / "Helix Brain 1.0"
+).resolve()
 
-HELIX_LOGS_DIR = Path(
-    os.getenv(
-        "OBSIDIAN_LOGS_PATH",
-        str(OBSIDIAN_ROOT_PATH / "Helix Logs"),
-    )
-).expanduser().resolve()
+HELIX_LOGS_DIR = (
+    _config.obsidian_logs_path
+    or OBSIDIAN_ROOT_PATH / "Helix Logs"
+).resolve()
 
 OBSIDIAN_VAULT_PATH = HELIX_BRAIN_DIR
 OBSIDIAN_VAULT_DIR = HELIX_BRAIN_DIR
-
 
 # -------------------------------------------------------------------
 # Biblioteca da Helix

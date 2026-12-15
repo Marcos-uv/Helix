@@ -1,4 +1,4 @@
-from backend.core.local_config import DEFAULT_USER_NAME
+from backend.core.config import get_identity_settings
 from backend.core.obsidian_control import when_enabled
 from datetime import datetime
 from pathlib import Path
@@ -19,8 +19,12 @@ def log_command_to_obsidian(
     action: str,
     target: str,
     result: str,
-    user_name: str = DEFAULT_USER_NAME,
+    user_name: str | None = None,
 ) -> Path:
+
+    if user_name is None:
+        user_name = get_identity_settings().helix_user_name
+
     ensure_obsidian_structure()
 
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -56,8 +60,12 @@ def log_error_to_obsidian(
     error: str,
     context: str = "backend",
     user_message: str | None = None,
-    user_name: str = DEFAULT_USER_NAME,
+    user_name: str | None = None,
 ) -> Path:
+
+    if user_name is None:
+        user_name = get_identity_settings().helix_user_name
+
     ensure_obsidian_structure()
 
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -97,8 +105,12 @@ def log_event_to_obsidian(
     event: str,
     context: str = "system",
     details: str | None = None,
-    user_name: str = DEFAULT_USER_NAME,
+    user_name: str | None = None,
 ) -> Path:
+
+    if user_name is None:
+        user_name = get_identity_settings().helix_user_name
+
     ensure_obsidian_structure()
 
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -134,8 +146,11 @@ Este arquivo registra eventos normais do Helix.
 def log_conversation_to_obsidian(
     user_message: str,
     ai_response: str,
-    user_name: str = DEFAULT_USER_NAME,
+    user_name: str | None = None,
 ) -> Path:
+    if user_name is None:
+        user_name = get_identity_settings().helix_user_name
+
     ensure_obsidian_structure()
 
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")

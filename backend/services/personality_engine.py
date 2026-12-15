@@ -1,4 +1,4 @@
-from backend.core.local_config import DEFAULT_USER_NAME
+from backend.core.config import get_identity_settings
 import re
 import unicodedata
 
@@ -171,7 +171,7 @@ def _detect_user_tired(user_message: str, tone_mode: str | None = None) -> bool:
 
 def build_personality_context(
     user_message: str,
-    user_name: str = DEFAULT_USER_NAME,
+    user_name: str | None = None,
     tone_mode: str | None = None,
     voice_mode: bool = False,
 ) -> str:
@@ -199,7 +199,10 @@ def build_personality_context(
             + tone_instruction
         )
     """
-    user_name = (user_name or DEFAULT_USER_NAME).strip() or DEFAULT_USER_NAME
+    default_user_name = get_identity_settings().helix_user_name
+
+    user_name = (user_name or default_user_name).strip() or default_user_name
+
     text = normalize_text(user_message)
 
     notes: list[str] = []
@@ -220,7 +223,7 @@ def build_personality_context(
         )
 
     # Usuário principal
-    if normalize_text(user_name) == normalize_text(DEFAULT_USER_NAME):
+    if normalize_text(user_name) == normalize_text(default_user_name):
         notes.append(
             "O interlocutor provavelmente é o usuário. Pode usar mais intimidade, piadas internas e cutucadas controladas."
         )
@@ -305,7 +308,7 @@ def build_personality_context(
 
 def build_personality_debug(
     user_message: str,
-    user_name: str = DEFAULT_USER_NAME,
+    user_name: str | None = None,
     tone_mode: str | None = None,
     voice_mode: bool = False,
 ) -> dict:
@@ -313,6 +316,10 @@ def build_personality_debug(
     Função opcional para debug futuro.
     Não precisa expor em endpoint agora.
     """
+
+    if user_name is None:
+        user_name = get_identity_settings().helix_user_name
+
     return {
         "user_name": user_name,
         "tone_mode": tone_mode,

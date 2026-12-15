@@ -21,7 +21,7 @@ class PanelTests(unittest.IsolatedAsyncioTestCase):
             patch.object(settings, 'SETTINGS_PATH', self.root / 'settings.json'),
             patch.object(voice_control, 'CONTROL_PATH', self.root / 'voice.json'),
             patch.object(voice_control, 'STATE_DIR', self.root / 'queue'),
-            patch.object(session_monitor, 'ROOT', self.root),
+            patch.object(session_monitor, 'ENV_PATH', self.root / '.env'),
             patch.object(integrations, 'TWITCH_CONTROL', self.root / 'twitch-control.json'),
             patch.object(integrations, 'TWITCH_STATE', self.root / 'twitch-state.json'),
             patch.dict('os.environ', {'USERPROFILE': str(self.root)}, clear=True)]
@@ -147,6 +147,38 @@ class PanelTests(unittest.IsolatedAsyncioTestCase):
 
 
 class MonitorTests(unittest.TestCase):
+    def test_redact_protects_both_credential_sources(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env_path = Path(directory) / ".env"
+
+            env_path.write_text(
+                "OPENAI_API_KEY=file-private-key\n",
+                encoding="utf-8"
+            )
+
+            with (
+                patch.object(session_monitor, "ENV_PATH", env_path),
+                patch.dict(
+                    "os.environ",
+                    {"OPENAI_API_KEY": "environment-private-key"},
+                    clear=True
+                )
+            ):
+                result = session_monitor.redact(
+                    "file-private-key environment-private-key"
+                )
+
+            self.assertNotIn("file-private-key", result)
+            self.assertNotIn("environment-private-key", result)
+
+    def test_redact_protects_database_url_with_driver(self):
+        result = session_monitor.redact(
+            "postgresql+psycopg2://usuario:senha@localhost/banco"
+        )
+
+        self.assertNotIn("usuario:senha", result)
+        self.assertIn("[conexão do banco oculta]", result)
+
     def test_database_status_always_closes_probe_connection(self):
         from backend.core.control_overview import database_status
         connection = Mock()

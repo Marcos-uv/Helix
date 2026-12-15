@@ -9,10 +9,10 @@ import time
 
 import psutil
 
-from backend.core.settings import ROOT
+from backend.core.config import PROJECT_ROOT
 
-TWITCH_STATE = ROOT / "data" / "twitch-state.json"
-TWITCH_CONTROL = ROOT / "data" / "twitch-control.json"
+TWITCH_STATE = PROJECT_ROOT / "data" / "twitch-state.json"
+TWITCH_CONTROL = PROJECT_ROOT / "data" / "twitch-control.json"
 _lock = Lock()
 _managed = None
 
@@ -65,8 +65,8 @@ def connect_twitch():
         environment = os.environ.copy()
         environment["PYTHONUTF8"] = "1"
         environment["PYTHONUNBUFFERED"] = "1"
-        _managed = subprocess.Popen([sys.executable, str(ROOT / "scripts" / "twitch_chat_listener.py")],
-            cwd=ROOT, env=environment, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        _managed = subprocess.Popen([sys.executable, str(PROJECT_ROOT / "scripts" / "twitch_chat_listener.py")],
+            cwd=PROJECT_ROOT, env=environment, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         from threading import Thread
