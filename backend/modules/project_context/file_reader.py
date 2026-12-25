@@ -176,7 +176,7 @@ def build_project_file_response(message: str, path: str | None = None) -> str:
             "Exemplos:\n"
             "- `o que tem no main.py?`\n"
             "- `leia backend/main.py`\n"
-            "- `mostra o arquivo backend/services/chat_service.py`"
+            "- `mostra o arquivo backend/modules/chat/chat_orchestrator.py`"
         )
 
     matches = find_file_in_project(project.path, file_ref)

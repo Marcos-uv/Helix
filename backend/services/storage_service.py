@@ -1,11 +1,11 @@
 import re
 
-from backend.core.system_monitor import (
-    scan_storage_usage,
+from backend.modules.system.storage_scanner import scan_storage_usage
+
+from backend.modules.system.deep_storage_scanner import (
     scan_full_drive_exhaustive,
     scan_specific_folder_audit,
 )
-
 
 def is_storage_cleanup_question(message: str) -> bool:
     text = message.lower().strip()

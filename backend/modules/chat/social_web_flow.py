@@ -6,7 +6,7 @@ from backend.modules.chat.chat_history import save_history
 from backend.modules.chat.chat_response import build_chat_response
 from backend.modules.chat.chat_request_utils import get_selected_provider
 from backend.services.social_response_service import sanitize_helix_response
-from backend.services.web_access_service import handle_web_access_intent
+from backend.modules.web_access.intent_handler import handle_web_access_intent
 
 from backend.persona.helix_prompt import HELIX_SYSTEM_PROMPT as SYSTEM_PROMPT
 from backend.repertoire.helix_repertoire import build_repertoire_context

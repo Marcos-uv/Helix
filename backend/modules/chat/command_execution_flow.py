@@ -5,13 +5,13 @@ from datetime import datetime
 
 from sqlalchemy.orm import Session
 
-from backend.core.command_executor import execute_command
+from backend.modules.commands.command_executor import execute_command
 from backend.core.command_interpreter import interpret_command
 from backend.core.command_safety import (
     check_command_safety,
     build_confirmation_message,
 )
-from backend.core.obsidian_service import log_command_to_obsidian
+from backend.modules.obsidian.log_writer import log_command_to_obsidian
 from backend.modules.chat.chat_history import save_history
 from backend.modules.chat.chat_response import build_chat_response
 from backend.modules.chat.command_flow import register_pending_command

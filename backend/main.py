@@ -24,15 +24,17 @@ from backend.api.voice_routes import router as voice_router
 from backend.api.dev_environment_routes import router as dev_environment_router
 
 from backend.core.database import get_db, init_db, dispose_engine
-from backend.core.obsidian_service import (
-    ensure_obsidian_structure,
+from backend.modules.obsidian.obsidian_config import ensure_obsidian_structure
+
+from backend.modules.obsidian.log_writer import (
     log_error_to_obsidian,
     log_event_to_obsidian,
 )
+
 from fastapi.responses import FileResponse
 
 from backend.schemas.chat_schema import ChatRequest
-from backend.services.chat_service import process_chat_logic
+from backend.modules.chat.chat_orchestrator import process_chat_logic
 from backend.api import app_registry_routes
 from backend.api.routes.web_routes import router as web_router
 from backend.api.routes import conversation_routes

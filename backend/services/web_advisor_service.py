@@ -3,15 +3,14 @@ import re
 from pathlib import Path
 from typing import Any
 from backend.core.config import InfrastructureSettings
-from backend.services.web_access_service import (
-    WebSearchResult,
-    build_practical_summary,
-    fetch_page_text,
-    fetch_web_search_results,
+from backend.modules.web_access.web_models import WebSearchResult
+from backend.modules.web_access.summary_builder import build_practical_summary
+from backend.modules.web_access.page_fetcher import fetch_page_text
+from backend.modules.web_access.search_engine import fetch_web_search_results
+from backend.modules.web_access.search_ranker import (
     get_source_type,
     rank_web_search_results,
 )
-
 
 # ============================================================
 # Helix Web Advisor Service - v1
@@ -215,7 +214,7 @@ def find_project_files(name_contains: str, limit: int = 20) -> list[str]:
 def collect_project_snapshot() -> dict[str, Any]:
     known_paths = [
         "backend/main.py",
-        "backend/services/web_access_service.py",
+        "backend/modules/web_access/intent_handler.py",
         "backend/services/web_advisor_service.py",
         "backend/api/routes/web_routes.py",
         "backend/api/system_routes.py",
@@ -225,8 +224,8 @@ def collect_project_snapshot() -> dict[str, Any]:
         "backend/schemas/chat_schema.py",
         "backend/schemas/web_schema.py",
         "backend/schemas/app_schema.py",
-        "backend/core/command_executor.py",
-        "backend/services/chat_service.py",
+        "backend/modules/commands/command_executor.py",
+        "backend/modules/chat/chat_orchestrator.py",
         "frontend/index.html",
         "frontend/script.js",
         "frontend/style.css",

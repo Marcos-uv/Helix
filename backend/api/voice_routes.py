@@ -14,12 +14,12 @@ from sqlalchemy.orm import Session
 from backend.core.config import ProviderSettings, VoiceSettings
 from backend.core.database import get_db
 from backend.core.logging_config import format_exception_short
-from backend.core.obsidian_service import log_error_to_obsidian
+from backend.modules.obsidian.log_writer import log_error_to_obsidian
 from backend.core.voice_handler import listen_and_transcribe
 from backend.core.tts_edge import generate_tts_audio
 from backend.core.tts_diagnostics import preserve_tts_sample
 from backend.schemas.chat_schema import ChatRequest, TTSRequest, VoicePlaybackMetric
-from backend.services.chat_service import process_chat_logic
+from backend.modules.chat.chat_orchestrator import process_chat_logic
 from backend.core.session_monitor import session
 from backend.core.settings import get_settings
 

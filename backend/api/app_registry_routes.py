@@ -9,7 +9,7 @@ from backend.services.app_registry_service import (
     list_known_apps,
     refresh_known_apps_cache,
 )
-from backend.services.app_scanner_service import scan_apps
+from backend.modules.apps.app_scanner import scan_apps
 
 
 router = APIRouter(prefix="/apps", tags=["Apps"])

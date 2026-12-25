@@ -4,7 +4,7 @@ import logging
 from numpy import source
 from sqlalchemy.orm import Session
 
-from backend.core.obsidian_service import log_conversation_to_obsidian
+from backend.modules.obsidian.log_writer import log_conversation_to_obsidian
 from backend.modules.chat.chat_history import save_history
 from backend.modules.chat.conversation_summary import should_log_conversation
 from backend.modules.chat.chat_response import build_chat_response

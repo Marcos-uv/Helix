@@ -1,14 +1,11 @@
 from datetime import datetime
 from pathlib import Path
 
-from backend.core.obsidian_service import HELIX_LOGS_DIR
-from backend.core.system_monitor import (
-    get_system_metrics,
-    get_system_diagnostic,
-    get_hardware_info,
-    run_automatic_pc_checkup,
-)
-
+from backend.modules.obsidian.obsidian_config import HELIX_LOGS_DIR
+from backend.modules.system.system_metrics import get_system_metrics
+from backend.modules.system.health_analyzer import get_system_diagnostic
+from backend.modules.system.hardware_info import get_hardware_info
+from backend.modules.system.pc_checkup import run_automatic_pc_checkup
 
 def is_pc_status_question(message: str) -> bool:
     text = message.lower().strip()

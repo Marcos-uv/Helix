@@ -3,15 +3,20 @@ from __future__ import annotations
 from pydantic import BaseModel
 from fastapi import APIRouter
 
-from backend.services.web_access_service import (
-    fetch_page_text,
+from backend.modules.web_access.page_fetcher import fetch_page_text
+from backend.modules.web_access.search_engine import fetch_web_search_results
+
+from backend.modules.web_access.response_builder import (
     build_web_page_response,
-    fetch_web_search_results,
     build_web_search_response,
+)
+
+from backend.modules.web_access.payload_builder import (
     build_search_summary_payload,
     build_technical_web_answer_payload,
-    handle_web_access_intent,
 )
+
+from backend.modules.web_access.intent_handler import handle_web_access_intent
 
 from backend.services.web_advisor_service import (
     build_web_project_advisor_response,

@@ -4,7 +4,7 @@ from datetime import datetime
 
 from sqlalchemy.orm import Session
 
-from backend.core.command_executor import (
+from backend.modules.commands.obsidian_commands import (
     create_obsidian_markdown_note,
     open_obsidian_note,
 )

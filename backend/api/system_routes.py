@@ -1,17 +1,21 @@
 from fastapi import APIRouter
 
-from backend.core.system_monitor import (
-    get_system_metrics,
-    get_system_diagnostic,
-    get_hardware_info,
+from backend.modules.system.system_metrics import get_system_metrics
+from backend.modules.system.health_analyzer import get_system_diagnostic
+from backend.modules.system.hardware_info import get_hardware_info
+
+from backend.modules.system.storage_scanner import (
     scan_storage_usage,
     scan_drive_top_level,
     scan_storage_map,
-    scan_full_drive_exhaustive,
-    scan_specific_folder_audit,
-    run_automatic_pc_checkup,
 )
 
+from backend.modules.system.deep_storage_scanner import (
+    scan_full_drive_exhaustive,
+    scan_specific_folder_audit,
+)
+
+from backend.modules.system.pc_checkup import run_automatic_pc_checkup
 
 router = APIRouter()
 

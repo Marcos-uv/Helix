@@ -3,7 +3,7 @@ import os
 import subprocess
 from pathlib import Path
 from datetime import datetime
-from backend.core.obsidian_service import HELIX_LOGS_DIR
+from backend.modules.obsidian.obsidian_config import HELIX_LOGS_DIR
 
 
 IGNORED_DIRS = {

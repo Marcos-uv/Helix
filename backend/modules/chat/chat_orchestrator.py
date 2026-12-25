@@ -14,7 +14,7 @@ from backend.core.memory_service import (
     load_relevant_memories,
     save_memory_if_relevant,
 )
-from backend.core.obsidian_service import (
+from backend.modules.obsidian.log_writer import (
     log_conversation_to_obsidian,
     log_event_to_obsidian,
 )

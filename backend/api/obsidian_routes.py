@@ -1,24 +1,32 @@
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-
-from backend.core.obsidian_service import (
+from backend.modules.obsidian.obsidian_config import (
     OBSIDIAN_VAULT_PATH,
     HELIX_BRAIN_DIR,
     HELIX_LOGS_DIR,
     BRAIN_FOLDERS,
     LOGS_FOLDERS,
     ensure_obsidian_structure,
-    log_event_to_obsidian,
+)
+
+from backend.modules.obsidian.log_writer import log_event_to_obsidian
+
+from backend.modules.obsidian.note_search import (
     search_obsidian_notes,
     read_obsidian_note_by_path,
+)
+
+from backend.modules.obsidian.note_organizer import (
     scan_loose_obsidian_notes,
     move_obsidian_note,
-    find_possible_duplicate_notes,
-    move_note_to_trash,
 )
-from backend.core.system_monitor import run_automatic_pc_checkup
 
+from backend.modules.obsidian.duplicate_finder import (
+    find_possible_duplicate_notes,
+)
+
+from backend.modules.obsidian.trash_service import move_note_to_trash
 
 def require_obsidian():
     from backend.core.settings import get_settings

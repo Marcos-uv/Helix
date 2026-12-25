@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from backend.core.obsidian_service import log_event_to_obsidian
+from backend.modules.obsidian.log_writer import log_event_to_obsidian
 from backend.modules.chat.chat_history import save_history
 from backend.modules.chat.chat_response import build_chat_response
-from backend.services.web_access_service import handle_web_access_intent
+from backend.modules.web_access.intent_handler import handle_web_access_intent
 from backend.services.web_advisor_service import build_web_project_advisor_response
 
 

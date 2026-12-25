@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from backend.core.command_executor import execute_command
-from backend.core.obsidian_service import log_command_to_obsidian
+from backend.modules.commands.command_executor import execute_command
+from backend.modules.obsidian.log_writer import log_command_to_obsidian
 from backend.modules.chat.action_plan import execute_action_plan
 from backend.modules.chat.chat_history import save_history
 from backend.modules.chat.chat_response import build_chat_response

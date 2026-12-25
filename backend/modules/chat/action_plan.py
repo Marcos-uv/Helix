@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from backend.core.command_executor import execute_command
+from backend.modules.commands.command_executor import execute_command
 from backend.core.command_safety import check_command_safety
-from backend.core.obsidian_service import log_command_to_obsidian
+from backend.modules.obsidian.log_writer import log_command_to_obsidian
 from backend.modules.chat.dev_environment_intent import build_dev_environment_response
 
 

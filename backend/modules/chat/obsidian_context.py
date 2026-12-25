@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from backend.core.obsidian_service import search_obsidian_notes
+from backend.modules.obsidian.note_search import search_obsidian_notes
 
 
 def build_memory_context(memories: list[str]) -> str:
