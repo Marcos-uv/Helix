@@ -14,14 +14,12 @@ from backend.modules.chat.gitignore_intent import (
     build_create_gitignore_response,
     is_create_gitignore_question,
 )
-from backend.services.dashboard_service import (
-    build_dashboard_update_response,
-    is_dashboard_update_question,
-)
+
 from backend.services.pc_checkup_service import (
     build_automatic_checkup_response,
     is_automatic_checkup_question,
 )
+
 from backend.services.project_context_service import handle_project_context_intent
 from backend.services.storage_service import (
     build_full_storage_audit_response,
@@ -86,35 +84,6 @@ def handle_project_context_flow(
     _safe_log_project_system_event(
         event="Contexto de projeto consultado pelo chat.",
         details="O usuário pediu análise/leitura/contexto de projeto.",
-        user_name=user_name,
-    )
-
-    return _finish_project_system_response(
-        result=result,
-        user_message=user_message,
-        db=db,
-        user_id=user_id,
-        request=request,
-        conversation_id=conversation_id,
-    )
-
-
-def handle_dashboard_flow(
-    user_message: str,
-    db: Session,
-    user_id: int,
-    user_name: str,
-    request=None,
-    conversation_id: int | None = None,
-) -> dict | None:
-    if not is_dashboard_update_question(user_message):
-        return None
-
-    result = build_dashboard_update_response()
-
-    _safe_log_project_system_event(
-        event="Dashboard do Helix atualizado pelo chat.",
-        details="O usuário pediu atualização/consulta do dashboard.",
         user_name=user_name,
     )
 
@@ -193,7 +162,6 @@ def handle_storage_flow(
 
     return None
 
-
 def handle_pc_checkup_flow(
     user_message: str,
     db: Session,
@@ -221,7 +189,6 @@ def handle_pc_checkup_flow(
         request=request,
         conversation_id=conversation_id,
     )
-
 
 def handle_gitignore_flow(
     user_message: str,
@@ -292,7 +259,6 @@ def handle_project_system_flow(
 ) -> dict | None:
     flows = [
         handle_project_context_flow,
-        handle_dashboard_flow,
         handle_storage_flow,
         handle_pc_checkup_flow,
         handle_gitignore_flow,

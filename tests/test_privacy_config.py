@@ -78,22 +78,19 @@ class PrivacyConfigTests(unittest.TestCase):
             environment = os.environ.copy()
             environment.pop("DATABASE_URL", None)
 
-            program = dedent(f"""
-                import sys
-                from unittest.mock import patch
+            program = "\n".join([
+                "import sys",
+                f"sys.path.insert(0, {str(root)!r})",
+                "from unittest.mock import patch",
+                "from backend.core.config import InfrastructureSettings",
+                "settings = InfrastructureSettings(_env_file=None)",
+                "with patch('backend.core.config.InfrastructureSettings', return_value=settings):",
+                "    from backend.core import database",
+                "    assert database._engine is None",
+                "    print('IMPORT_OK', flush=True)",
+                "    database.get_engine()",
+            ])
 
-                sys.path.insert(0, {str(root)!r})
-
-                from backend.core.config import InfrastructureSettings
-
-                config = InfrastructureSettings(_env_file=None)
-
-                with patch(
-                    "backend.core.config.InfrastructureSettings",
-                    return_value=config
-                ):
-                    import backend.core.database
-            """)
             result = subprocess.run(
                 [sys.executable, "-c", program],
                 cwd=directory,
@@ -102,11 +99,11 @@ class PrivacyConfigTests(unittest.TestCase):
                 text=True,
             )
 
+        self.assertIn("IMPORT_OK", result.stdout)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Configure DATABASE_URL", result.stderr)
         self.assertNotIn("postgresql://", result.stderr)
         self.assertNotIn("postgresql+psycopg2://", result.stderr)
-
 
 if __name__ == '__main__':
     unittest.main()

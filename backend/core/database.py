@@ -11,28 +11,57 @@ from sqlalchemy import (
 )
 from backend.core.config import InfrastructureSettings
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import declarative_base, sessionmaker, relationship
-
-_config = InfrastructureSettings()
-
-if _config.database_url is None:
-    raise RuntimeError(
-        "Configure DATABASE_URL no .env antes de iniciar a Helix."
-    )
-
-DATABASE_URL = _config.database_url.get_secret_value()
-
-engine = create_engine(
-    DATABASE_URL,
-    pool_pre_ping=True,
+from sqlalchemy.orm import (
+    declarative_base,
+    sessionmaker,
+    relationship,
+    Session,
 )
 
+from threading import Lock
+from sqlalchemy.engine import Engine
 
-SessionLocal = sessionmaker(
+
+_engine: Engine | None = None
+_engine_lock = Lock()
+
+_session_factory = sessionmaker(
     autocommit=False,
     autoflush=False,
-    bind=engine,
 )
+
+
+def get_engine() -> Engine:
+    global _engine
+
+    with _engine_lock:
+        if _engine is None:
+            config = InfrastructureSettings()
+
+            if config.database_url is None:
+                raise RuntimeError(
+                    "Configure DATABASE_URL no .env antes de iniciar a Helix."
+                )
+
+            _engine = create_engine(
+                config.database_url.get_secret_value(),
+                pool_pre_ping=True,
+            )
+
+        return _engine
+
+
+def create_session() -> Session:
+    return _session_factory(bind=get_engine())
+
+
+def dispose_engine() -> None:
+    global _engine
+
+    with _engine_lock:
+        if _engine is not None:
+            _engine.dispose()
+            _engine = None
 
 
 Base = declarative_base()
@@ -357,7 +386,7 @@ def update_conversation_timestamp(db, conversation_id: int) -> None:
 
 
 def get_db():
-    db = SessionLocal()
+    db = create_session()
 
     try:
         yield db
@@ -368,7 +397,7 @@ def get_db():
 
 def init_db() -> bool:
     try:
-        Base.metadata.create_all(bind=engine)
+        Base.metadata.create_all(bind=get_engine())
         return True
 
     except SQLAlchemyError as exc:

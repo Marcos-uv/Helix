@@ -18,7 +18,6 @@ from backend.core.obsidian_service import (
     move_note_to_trash,
 )
 from backend.core.system_monitor import run_automatic_pc_checkup
-from backend.services.dashboard_service import update_helix_dashboard
 
 
 def require_obsidian():
@@ -252,43 +251,3 @@ def obsidian_trash_note(request: TrashNoteRequest):
             "error": str(e),
             "path": request.path,
         }
-
-
-@router.post("/obsidian/dashboard/update")
-def obsidian_dashboard_update():
-    try:
-        checkup = run_automatic_pc_checkup(
-            drive_path="C:/",
-            low_free_space_gb=30,
-        )
-
-        dashboard_path = update_helix_dashboard(checkup)
-
-        if not dashboard_path:
-            return {
-                "updated": False,
-                "error": "Não foi possível atualizar o dashboard.",
-            }
-
-        try:
-            log_event_to_obsidian(
-                event="Dashboard Helix atualizado.",
-                context="/obsidian/dashboard/update",
-                details=f"Dashboard atualizado em: {dashboard_path}",
-            )
-        except Exception as log_exc:
-            print(f"Erro ao registrar atualização do dashboard: {log_exc}")
-
-        return {
-            "updated": True,
-            "dashboard_path": str(dashboard_path),
-            "status": checkup.get("status"),
-            "summary": checkup.get("summary"),
-        }
-
-    except Exception as e:
-        return {
-            "updated": False,
-            "error": str(e),
-        }
-

@@ -1,7 +1,7 @@
 import asyncio
 import json
 import logging
-from contextlib import suppress
+from contextlib import suppress, asynccontextmanager
 from pathlib import Path
 
 from backend.core.logging_config import configure_logging
@@ -23,7 +23,7 @@ from backend.api.memory_routes import router as memory_router
 from backend.api.voice_routes import router as voice_router
 from backend.api.dev_environment_routes import router as dev_environment_router
 
-from backend.core.database import get_db, init_db
+from backend.core.database import get_db, init_db, dispose_engine
 from backend.core.obsidian_service import (
     ensure_obsidian_structure,
     log_error_to_obsidian,
@@ -43,8 +43,50 @@ from backend.api.library_routes import router as library_router
 from backend.api.settings_routes import router as settings_router
 
 PROJECT_VERSION = (Path(__file__).resolve().parent.parent / "VERSION").read_text(encoding="utf-8").strip()
-app = FastAPI(title="Helix", version=PROJECT_VERSION)
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    try:
+        if not init_db():
+            raise RuntimeError(
+                "Não foi possível inicializar o banco de dados da Helix."
+            )
+
+        logger.info("Banco de dados inicializado.")
+
+        try:
+            ensure_obsidian_structure()
+
+            log_event_to_obsidian(
+                event="Backend iniciado.",
+                context="startup",
+                details="FastAPI iniciou e verificou a estrutura do Obsidian.",
+            )
+
+        except Exception as exc:
+            logger.warning(
+                "Erro ao registrar evento de startup no Obsidian: %s",
+                exc,
+            )
+
+        yield
+
+    finally:
+        try:
+            from backend.core.integrations import shutdown_managed_twitch
+
+            shutdown_managed_twitch()
+
+        finally:
+            dispose_engine()
+            logger.info("Conexões do banco liberadas.")
+
+
+app = FastAPI(
+    title="Helix",
+    version=PROJECT_VERSION,
+    lifespan=lifespan,
+)
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
@@ -91,30 +133,6 @@ if FRONTEND_DIR.exists():
         StaticFiles(directory=FRONTEND_DIR, html=True),
         name="frontend",
     )
-
-
-@app.on_event("startup")
-def startup():
-    init_db()
-
-    try:
-        ensure_obsidian_structure()
-
-        log_event_to_obsidian(
-            event="Backend iniciado.",
-            context="startup",
-            details="FastAPI iniciou e verificou a estrutura do Obsidian.",
-        )
-
-    except Exception as exc:
-        logger.warning("Erro ao registrar evento de startup no Obsidian: %s", exc)
-
-
-@app.on_event("shutdown")
-def shutdown_integrations():
-    from backend.core.integrations import shutdown_managed_twitch
-    shutdown_managed_twitch()
-
 
 @app.get("/")
 def home():

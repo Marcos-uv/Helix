@@ -5,7 +5,7 @@ import shutil
 
 from sqlalchemy.orm import Session
 
-from backend.core.database import SessionLocal
+from backend.core.database import create_session
 from backend.services.app_resolver_service import resolve_app_target
 from backend.modules.commands.app_cache import (
     find_known_app_in_cache,
@@ -68,7 +68,7 @@ def open_resolved_app_from_db(name: str) -> str | None:
     db: Session | None = None
 
     try:
-        db = SessionLocal()
+        db = create_session()
         resolved = resolve_app_target(name, db)
 
         if not resolved.found or not resolved.app:
@@ -147,7 +147,7 @@ def close_resolved_app_from_db(name: str) -> str | None:
     db: Session | None = None
 
     try:
-        db = SessionLocal()
+        db = create_session()
         resolved = resolve_app_target(name, db)
 
         if not resolved.found or not resolved.app:

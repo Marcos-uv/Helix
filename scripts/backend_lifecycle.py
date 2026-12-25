@@ -36,7 +36,11 @@ def database_url():
             "Configure DATABASE_URL no .env antes do teste."
         )
 
-    return config.database_url.get_secret_value()
+    return config.database_url.get_secret_value().replace(
+        "postgresql+psycopg2://",
+        "postgresql://",
+        1,
+    )
 
 
 def database_ready(url):
@@ -116,7 +120,6 @@ def port_in_use(port):
 
 async def serve(port, smoke_test):
     import uvicorn
-    from backend.core.database import engine
 
     server = uvicorn.Server(uvicorn.Config("backend.main:app", host="127.0.0.1", port=port,
                                          timeout_graceful_shutdown=30))
@@ -137,8 +140,7 @@ async def serve(port, smoke_test):
         if timer:
             timer.cancel()
             await asyncio.gather(timer, return_exceptions=True)
-        engine.dispose()
-        print("[Encerramento] Backend encerrado; conexões do banco liberadas.", flush=True)
+        print("[Encerramento] Backend encerrado.", flush=True)
 
 
 def main():

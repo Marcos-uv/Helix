@@ -10,20 +10,43 @@ from backend.core.integrations import twitch_status
 from backend.core.session_monitor import session
 from backend.core.settings import get_settings
 from backend.core.voice_control import local_queue
+from backend.core.config import InfrastructureSettings
 
 
 def database_status():
-    # A separate, bounded connection avoids blocking behind the application pool.
     import psycopg2
-    from backend.core.database import DATABASE_URL
+
     try:
-        with closing(psycopg2.connect(DATABASE_URL.replace("postgresql+psycopg2://", "postgresql://"), connect_timeout=2)) as connection:
+        config = InfrastructureSettings()
+
+        if config.database_url is None:
+            return {
+                "state": "indisponível",
+                "detail": "Banco de dados não configurado.",
+            }
+
+        url = config.database_url.get_secret_value().replace(
+            "postgresql+psycopg2://",
+            "postgresql://",
+            1,
+        )
+
+        with closing(
+            psycopg2.connect(url, connect_timeout=2)
+        ) as connection:
             with connection.cursor() as cursor:
                 cursor.execute("SELECT 1")
-        return {"state": "disponível", "detail": "Banco respondendo; ciclo de vida gerenciado pela inicialização."}
-    except Exception:
-        return {"state": "indisponível", "detail": "Não foi possível consultar o banco configurado."}
 
+        return {
+            "state": "disponível",
+            "detail": "Banco respondendo.",
+        }
+
+    except Exception:
+        return {
+            "state": "indisponível",
+            "detail": "Não foi possível consultar o banco configurado.",
+        }
 
 async def loaded_models():
     try:

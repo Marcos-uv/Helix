@@ -8,7 +8,6 @@ from backend.core.system_monitor import (
     get_hardware_info,
     run_automatic_pc_checkup,
 )
-from backend.services.dashboard_service import update_helix_dashboard
 
 
 def is_pc_status_question(message: str) -> bool:
@@ -83,7 +82,6 @@ def build_automatic_checkup_response() -> str:
     )
 
     note_path = save_pc_checkup_to_obsidian(checkup)
-    dashboard_path = update_helix_dashboard(checkup)
 
     response = "Fiz um check-up automático do seu PC. Nenhum arquivo foi apagado.\n\n"
 
@@ -154,11 +152,6 @@ def build_automatic_checkup_response() -> str:
         response += f"\n\nRelatório salvo no Obsidian em:\n`{note_path}`"
     else:
         response += "\n\nNão consegui salvar o relatório no Obsidian agora."
-
-    if dashboard_path:
-        response += f"\n\nDashboard atualizado em:\n`{dashboard_path}`"
-    else:
-        response += "\n\nNão consegui atualizar o dashboard agora."
 
     return response
 
